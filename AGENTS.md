@@ -66,7 +66,8 @@ Agent 行为规范的单一事实源，每个技能一个子目录（含 SKILL.m
   （ADR-0025），核心经 `app/component_exec.py` 按文件名发现并调用（`run_capability`），注入基础键 +
   依赖闭包自述字段（糊化 VAULT: 引用由秘密库解析）+ 容器名变量；脚本以 stdout 末行 JSON 汇报结果。
   现有能力：`users.py`（身份组件：重置密码）、`repos.py`（git 托管组件：幂等建仓）、
-  `ci.py`（CI 组件：last-build 查询）、`oidc.py`（身份组件：幂等注册/更新 OIDC 客户端，ADR-0047）。核心禁止出现组件名/字段名硬编码。
+  `ci.py`（CI 组件：last-build 查询）、`oidc.py`（身份组件：幂等注册/更新 OIDC 客户端，ADR-0047）、
+  `vm.py`（临时测试 VM：统一契约，当前 Linux/KVM 后端，ADR-0052）。核心禁止出现组件名/字段名硬编码。
 - plugin.yaml 可选测试自述（沙箱可达性测试与生产巡检消费）：`probe.expect: [状态码]`（入口期望码，默认
   200/301/302/303/307/308/401/403）、`sandbox.env: {VAR: value}`（沙箱专用环境覆盖，如兑上游镜像坑）、
   `auth: [{kind, ...}]`（可登录性自述：basic/bearer/token-grant 沙箱用现场生成秘密真验；

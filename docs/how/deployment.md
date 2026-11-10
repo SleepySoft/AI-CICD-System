@@ -1,8 +1,8 @@
 # 部署与交付机制
 
-> 版本：v1.1 · 日期：2026-09-01 · 状态：生效
+> 版本：v1.2 · 日期：2026-11-10 · 状态：生效
 > 定位：环境的交付形态与部署机制（WHY/WHAT 摘要见 ../why/vision.md、../what/environment.md）；操作步骤见 ../runbooks/deploy.md
-> 关联需求：NFR-003、NFR-004、NFR-006
+> 关联需求：FR-ENV-006、NFR-003、NFR-004、NFR-006
 
 ## 1. WHY / WHAT 摘要
 
@@ -45,6 +45,28 @@ WSL/VM 封装**复用同一组件定义**，不允许出现独立配置副本（
 
 aisys-installer（Python/Textual TUI + FastAPI 管理页）：环境探测 → 组件勾选 → 域名/端口/管理员/LLM Key 收集 → 分步部署（失败给原因与修复建议，断点续装）→ 冒烟测试 → 打印访问清单。
 
+### 2.5 宿主能力组件
+
+`driver: external` 表示能力由宿主提供，不存在可由 Chronicler 启停的容器。初始化器跳过 Docker deploy/ready，
+由组件自己的 initialize hook 在 configure/verify 阶段检查宿主依赖。核心只理解 driver 和 hook 契约，不包含
+KVM、Hyper-V 或组件名称分支。
+
+虚拟机组件结构：
+
+```text
+components/virtual-machines/
+├── plugin.yaml / setup.yaml   # Linux 平台和资源配置声明
+├── SKILL.md                   # Agent 的安全调用说明
+└── hooks/
+    ├── vm.py                  # 稳定 CLI/JSON 契约与平台分派
+    ├── linux_libvirt.py       # KVM/libvirt 实现
+    └── initialize.py          # 初始化时只读 probe
+```
+
+Linux 每次 `create` 在固定存储根下创建 qcow2 差分盘与 cloud-init seed，通过 `virt-install` 定义并启动 VM；
+`destroy` 只接受合法 build-id，反向校验名称前缀和实例目录后销毁定义及派生目录。组件不自动执行 apt 或提权，
+宿主准备由 runbook 脚本显式完成。未来 Windows 后端进入同一组件并复用 `vm.py` 契约，不复制 CI 流程。
+
 ## 3. 决策与备选
 
 | 决策点 | 选择 | ADR |
@@ -54,3 +76,4 @@ aisys-installer（Python/Textual TUI + FastAPI 管理页）：环境探测 → �
 | 组件形态 | 组件目录自包含 + 钩子契约 | ../adr/0027-component-directory-hooks.md |
 | 启动入口 | 主入口 serve 前置校验 .env，缺失即退出；up.sh 只做底座接线 | ../adr/0029-supervisor-single-entry-env-prereq.md |
 | 反向代理 | Caddy（自动 HTTPS、配置极简） | 无（无被认真考虑的备选，未达 ADR 阈值） |
+| 临时 VM 平台 | 统一契约 + 平台后端；首期 Linux/KVM | ../adr/0052-platform-vm-backends.md |

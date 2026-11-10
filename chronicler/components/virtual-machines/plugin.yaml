@@ -1,0 +1,12 @@
+# 宿主能力组件：不运行常驻容器，通过 hooks/vm.py 暴露受限 VM 生命周期。
+name: virtual-machines
+group: 研发
+desc: 临时测试虚拟机（Linux/KVM）
+visibility: admin
+autostart: false
+critical: false
+driver: external
+enabled: true
+note: VM 生命周期能力；当前实现 Linux/KVM，执行任何操作前先 probe
+data:
+  private: true

@@ -102,13 +102,19 @@ class InitializationTest(unittest.TestCase):
         component_dir = Path(__file__).parents[1] / "components"
         with patch.object(Cfg, "COMPONENTS_DIR", component_dir):
             entries = catalog.load()
-        self.assertEqual(15, len(entries))
+        self.assertEqual(16, len(entries))
         self.assertEqual([], [name for name, entry in entries.items() if entry["error"]])
 
     def test_identity_provider_template_does_not_own_consumers(self):
         realm_path = Path(__file__).parents[1] / "components" / "keycloak" / "realm" / "aisystem-realm.json"
         realm = json.loads(realm_path.read_text(encoding="utf-8"))
         self.assertEqual([], realm["clients"])
+
+    def test_external_component_readiness_does_not_touch_docker(self):
+        with patch.object(orchestrator, "get_tool", return_value={"driver": "external"}), \
+                patch.object(orchestrator.docker, "from_env",
+                             side_effect=AssertionError("external readiness must not use docker")):
+            self.assertIsNone(orchestrator._wait_ready("external-demo", 1))
 
     def test_initialization_core_has_no_managed_component_names(self):
         source_dir = Path(__file__).parents[1] / "app" / "initialization"

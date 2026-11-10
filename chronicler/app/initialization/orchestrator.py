@@ -89,8 +89,11 @@ def _mark(step: dict, status: str, error: str = ""):
 
 
 def _wait_ready(name: str, timeout: int):
-    client = docker.from_env()
     tool = get_tool(name)
+    # external 组件没有容器生命周期；其可用性由 initialize hook 的 apply/check 验证。
+    if tool.get("driver") != "docker":
+        return
+    client = docker.from_env()
     deadline = time.time() + timeout
     while time.time() < deadline:
         container = client.containers.get(tool["container"])

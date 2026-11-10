@@ -1,8 +1,8 @@
 # 环境规格（组件服务与域名契约）
 
-> 版本：v1.1 · 日期：2026-09-01 · 状态：生效
+> 版本：v1.2 · 日期：2026-11-10 · 状态：生效
 > 定位：环境对外可见的规格与契约——服务清单、域名、启停契约、资源分档；内部机制见 ../how/deployment.md
-> 关联需求：FR-ENV-001 ~ FR-ENV-005、NFR-003、NFR-006、NFR-008、NFR-009
+> 关联需求：FR-ENV-001 ~ FR-ENV-006、NFR-003、NFR-006、NFR-008、NFR-009
 
 ## 1. WHY
 
@@ -29,6 +29,7 @@
 | noVNC 浏览器 | http://browser.localhost | 按需部署 | - |
 | terminal-runtime (ATR) | http://term.localhost/ui | 按需部署（可选沙箱，ADR-0021） | - |
 | SSHwifty Web 终端 | http://ssh.localhost | 按需部署（P0，ADR-0030） | 秘密库 `sshwifty/SSHWIFTY_SHAREDKEY` |
+| 临时测试 VM | 无 Web 入口 | 按需创建并在任务结束销毁 | cloud-init 专用 SSH key |
 
 > `*.localhost` 在现代浏览器自动解析到 127.0.0.1；不生效时写 hosts。
 
@@ -53,6 +54,16 @@ Keycloak 预置 realm：组 `dev` / `boss`；token 的 `groups` claim 为各系�
 - **显式落宿主 + public/private/workspace 三层**（ADR-0012/0026）：所有持久化数据 bind mount 到 `${DATA_ROOT:-./data}/`——`public/` 为组件交换区（挂所有容器 `/public`，谁建谁拥有、读人随意写人禁止），`private/<组件名>/` 仅挂载声明它的组件（API 型组件默认 private，文件型产物用 public），`workspace/` 为工作区（工程克隆等可由 git 重建的内容，不进备份）；机密永不落 data。升级 = 只重建容器，数据目录不动。
 - **Git 为事实源**（ADR-0013）：可文本化数据（配置、文档、需求、Prompt、报告、知识、任务元数据）以 Git 仓库为事实源；DB（Postgres 各库）与二进制数据（向量索引、镜像、构建产物）仅作可重建/可导出的运行时层。
 - **备份**（ADR-0015/0027）：`python -m chronicler backup` 组件化编排（组件 `hooks/backup.py` 声明自身覆盖范围），操作见 ../runbooks/backup-restore.md。
+
+### 2.6 宿主能力组件契约（FR-ENV-006）
+
+宿主能力组件使用 `driver: external`，不伪装为 Docker 服务。虚拟机组件公开稳定动作：
+`probe`、`create <build-id>`、`status <build-id>`、`ip <build-id>`、`destroy <build-id>`；响应最后一行是
+含 `ok`、`platform`、`backend` 的 JSON。`build-id`、VM 名称前缀和存储根共同构成资源边界。
+
+当前仅 `platforms: [linux]`，后端为 KVM/libvirt。未来 Windows 后端应保持相同动作和响应语义，内部改用
+Hyper-V；平台不支持、宿主依赖缺失或权限不足时必须在 `probe` 阶段失败，禁止部分创建。平台后端选择见
+[ADR-0052](../adr/0052-platform-vm-backends.md)，Linux 操作见 [VM Runbook](../runbooks/vm-linux.md)。
 
 ## 3. HOW
 

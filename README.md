@@ -1,6 +1,7 @@
 # Chronicler —— AI 研发任务的史官（supervisor）+ 可选一体化底座
 
-> **产品本体是 `chronicler/`（宿主侧 supervisor 进程）**；可选底座由各组件目录 `chronicler/components/<name>/compose.yml` 定义，supervisor 按需拉起（ADR-0022/0027）。
+> **产品本体是 `chronicler/`（宿主侧 supervisor 进程）**；可选能力由各组件目录定义：Docker 服务使用
+> `compose.yml`，宿主能力使用 hook；supervisor 统一发现（ADR-0022/0027）。
 > 需求与设计文档索引：[docs/README.md](docs/README.md)（WHY→WHAT→HOW 分层 + 需求 ID 追溯）
 
 Chronicler 做什么：登记工程（一个 git 链接）→ 用你自己装好的 agent harness（kimi/claude/aider…）
@@ -36,8 +37,9 @@ bash scripts/wire-chronicler.sh   # 可选：Chronicler 切 Keycloak 统一登�
 > 访问地址变为 `http://app.localhost:8080`。
 
 底座就绪后 Chronicler 经 `http://app.localhost` 访问（Caddy 回源宿主）。
-组件按需部署：首页点「部署」即可（部署定义在各组件目录 `chronicler/components/<name>/compose.yml`，
-如 openproject 需求管理、uptime-kuma 监控、ollama 本地模型、browsers、terminal-runtime 沙箱）。
+Docker 组件按需部署：首页点「部署」即可（如 openproject、uptime-kuma、ollama、browsers、
+terminal-runtime）。宿主型组件不显示容器启停按钮，例如 Linux/KVM 临时测试 VM 通过组件 hook 调用；
+准备步骤见 `docs/runbooks/vm-linux.md`。
 
 ## 访问入口
 

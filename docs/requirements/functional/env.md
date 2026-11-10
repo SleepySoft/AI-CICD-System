@@ -1,6 +1,6 @@
 # 功能需求：环境编排（ENV）
 
-> 版本：v1.1 · 日期：2026-09-01 · 状态：生效
+> 版本：v1.2 · 日期：2026-11-10 · 状态：生效
 > 定位：组件编排、统一入口、门户与监控的功能需求；规格见 `../../what/environment.md`
 
 ### FR-ENV-001 Docker Compose 统一编排
@@ -27,3 +27,8 @@
 - 状态: 生效 | 上层: UR-006 | 优先级: P0
 - 描述: Keycloak 提供 OIDC，预置 realm 与 dev/boss 组；Gitea、Outline、Manager 接入。
 - 验收: 一次 Keycloak 登录可进入各子系统；组映射正确。
+
+### FR-ENV-006 跨平台临时虚拟机能力
+- 状态: 生效 | 上层: UR-002, NFR-003, NFR-006 | 优先级: P1
+- 描述: Chronicler 通过统一组件能力管理隔离的临时测试 VM，平台后端可替换；首期支持 Linux 宿主的 KVM/libvirt，并限制为组件名称前缀和存储根下的派生资源。
+- 验收: Linux/KVM 宿主可依次执行 probe、create、status/ip、destroy；每次 create 使用只读基础镜像的独立差分盘，destroy 后 VM 定义和该实例目录均不存在；非 Linux 平台返回明确的不支持结果而不执行变更。

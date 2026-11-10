@@ -1,6 +1,6 @@
 # 文档索引
 
-> 版本：v1.18 · 日期：2026-09-28 · 状态：生效
+> 版本：v1.19 · 日期：2026-11-10 · 状态：生效
 > 定位：docs/ 全部文档的目录与状态总表；写作规范见 `.agents/skills/docs-management/`
 
 ## 文档总表
@@ -91,6 +91,7 @@
 | ADR-0049 统一 Prompt 运行上下文契约 | adr/0049-standard-prompt-context.md | adr | 已接受 |
 | ADR-0050 内置任务收敛为两套正式 Prompt | adr/0050-two-formal-prompt-tasks.md | adr | 已接受 |
 | ADR-0051 已初始化的数据加密密钥禁止直接替换 | adr/0051-protect-persistent-encryption-keys.md | adr | 已接受 |
+| ADR-0052 临时 VM 采用统一能力契约与平台后端 | adr/0052-platform-vm-backends.md | adr | 已接受 |
 | 部署与初始化 | runbooks/deploy.md | runbooks | 生效 |
 | 备份与恢复 | runbooks/backup-restore.md | runbooks | 生效 |
 | 接入新 Agent | runbooks/agent-onboarding.md | runbooks | 生效 |
@@ -105,6 +106,7 @@
 | 组件测试（沙箱/巡检/漂移审计） | runbooks/testing.md | runbooks | 生效 |
 | Outline 加载与认证故障排查 | runbooks/outline-auth.md | runbooks | 生效 |
 | 清理派生资源并重新分析 | runbooks/resource-cleanup.md | runbooks | 生效 |
+| Linux/KVM 临时测试 VM | runbooks/vm-linux.md | runbooks | 生效 |
 | 旧-需求分析与选型 | 01-需求分析与选型.md | 历史 | 过时（已拆分至本结构） |
 | 旧-Manager 设计 | 02-管理服务设计.md | 历史 | 过时（已拆分至本结构） |
 
