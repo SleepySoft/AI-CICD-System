@@ -80,10 +80,16 @@ class VirtualMachineComponentTest(unittest.TestCase):
             self.assertEqual("chronicler-ci-build-7", result["name"])
             self.assertTrue((directory / "user-data").is_file())
             self.assertTrue((directory / "meta-data").is_file())
+            network_config = (directory / "network-config").read_text(encoding="utf-8")
+            self.assertIn("dhcp4: true", network_config)
             self.assertEqual(["qemu-img", "cloud-localds", "virt-install"],
                              [item[0] for item in calls])
             self.assertIn(str(backend.config.base_image), calls[0])
+            self.assertIn("--network-config", calls[1])
             self.assertIn("network=default,model=virtio", calls[2])
+            self.assertIn(f"path={directory / 'seed.iso'},format=raw,bus=virtio,readonly=on",
+                          calls[2])
+            self.assertIn("uefi", calls[2])
 
     def test_destroy_is_idempotent_and_removes_only_instance_directory(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO_ROOT=$(pwd)
 RUN_USER=$(id -un)
-IMAGE=ubuntu-22.04-server-cloudimg-amd64.img
+IMAGE=jammy-server-cloudimg-amd64-disk-kvm.img
 IMAGE_URL="https://cloud-images.ubuntu.com/jammy/current/$IMAGE"
 SUMS_URL=https://cloud-images.ubuntu.com/jammy/current/SHA256SUMS
 VM_ROOT=/var/lib/libvirt/images/chronicler
@@ -16,7 +16,8 @@ KEY_FILE="$KEY_ROOT/id_ed25519"
 
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
-  qemu-kvm libvirt-daemon-system libvirt-clients virtinst cloud-image-utils curl ca-certificates acl
+  qemu-kvm libvirt-daemon-system libvirt-clients virtinst cloud-image-utils ovmf \
+  curl ca-certificates acl
 sudo usermod -aG kvm,libvirt "$RUN_USER"
 sudo systemctl enable --now libvirtd
 sudo virsh net-start default >/dev/null 2>&1 || true
@@ -36,7 +37,7 @@ if [[ ! -f "$BASE_IMAGE" ]]; then
   )
   sudo install -o "$RUN_USER" -g libvirt -m 0660 "$TMP_DIR/$IMAGE" "$BASE_IMAGE"
 fi
-sudo setfacl -m u:libvirt-qemu:r "$BASE_IMAGE"
+sudo setfacl -m u:libvirt-qemu:r,u:"$RUN_USER":rw "$BASE_IMAGE"
 
 install -d -m 0700 "$KEY_ROOT"
 if [[ ! -f "$KEY_FILE" ]]; then

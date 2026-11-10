@@ -64,7 +64,7 @@ class Config:
             storage_root=_absolute("VM_STORAGE_ROOT", "/var/lib/libvirt/images/chronicler/runs"),
             base_image=_absolute(
                 "VM_BASE_IMAGE",
-                "/var/lib/libvirt/images/chronicler/ubuntu-22.04-server-cloudimg-amd64.img",
+                "/var/lib/libvirt/images/chronicler/jammy-server-cloudimg-amd64-disk-kvm.img",
             ),
             ssh_public_key=_absolute("VM_SSH_PUBLIC_KEY_PATH", default_key),
             network=os.environ.get("VM_NETWORK", "default").strip(),
@@ -174,6 +174,7 @@ class LinuxLibvirtBackend:
             seed = directory / "seed.iso"
             user_data = directory / "user-data"
             meta_data = directory / "meta-data"
+            network_data = directory / "network-config"
             key = json.dumps(self._public_key())
             user_data.write_text(
                 "#cloud-config\n"
@@ -190,16 +191,27 @@ class LinuxLibvirtBackend:
                 encoding="utf-8",
             )
             meta_data.write_text(f"instance-id: {name}\nlocal-hostname: {name}\n", encoding="utf-8")
+            network_data.write_text(
+                "version: 2\n"
+                "ethernets:\n"
+                "  primary:\n"
+                "    match:\n"
+                "      name: 'e*'\n"
+                "    dhcp4: true\n"
+                "    dhcp6: false\n",
+                encoding="utf-8",
+            )
             try:
                 self._run(["qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b",
                            str(self.config.base_image), str(disk), f"{self.config.disk_gb}G"])
-                self._run(["cloud-localds", str(seed), str(user_data), str(meta_data)])
+                self._run(["cloud-localds", "--network-config", str(network_data),
+                           str(seed), str(user_data), str(meta_data)])
                 self._run([
                     "virt-install", "--connect", self.config.uri, "--name", name,
                     "--memory", str(self.config.memory_mb), "--vcpus", str(self.config.vcpus),
-                    "--import", "--os-variant", self.config.os_variant,
+                    "--import", "--os-variant", self.config.os_variant, "--boot", "uefi",
                     "--disk", f"path={disk},format=qcow2,bus=virtio",
-                    "--disk", f"path={seed},device=cdrom",
+                    "--disk", f"path={seed},format=raw,bus=virtio,readonly=on",
                     "--network", f"network={self.config.network},model=virtio",
                     "--graphics", "none", "--noautoconsole", "--wait", "0",
                 ], timeout=180)

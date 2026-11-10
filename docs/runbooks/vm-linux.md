@@ -14,8 +14,8 @@
    ```bash
    test -e /dev/kvm && ls -l /dev/kvm
    ```
-2. 执行宿主准备脚本。脚本安装 KVM/libvirt/cloud-init 工具，启用默认 NAT 网络，校验后保存 Ubuntu 基础镜像，
-   并生成 VM 专用 SSH key；既有镜像和 key 不会被覆盖。
+2. 执行宿主准备脚本。脚本安装 KVM/libvirt、OVMF 和 cloud-init 工具，启用默认 NAT 网络，校验后保存
+   Ubuntu Jammy KVM 优化基础镜像，并生成 VM 专用 SSH key；既有镜像和 key 不会被覆盖。
    ```bash
    bash scripts/setup-vm-linux.sh
    ```
@@ -42,12 +42,15 @@ test ! -e /var/lib/libvirt/images/chronicler/runs/chronicler-ci-smoke-1
 
 预期：各能力 JSON 均为 `ok=true`，最后 VM 定义和实例目录均不存在。
 
+该基础镜像使用 UEFI 启动。NoCloud seed 以只读 virtio 磁盘而非 SATA CD-ROM 挂载，确保 KVM 优化内核在
+systemd 早期 datasource 探测阶段即可识别 cloud-init 配置；不要在本地覆盖这两个启动参数。
+
 ## 常见问题
 
 | 现象 | 原因 | 处置 |
 |------|------|------|
 | `libvirt 不可连接` | 新增组权限尚未进入当前登录会话 | 注销后重新登录，再运行 `id` 确认包含 `kvm`、`libvirt` |
-| 长时间没有 IP | 默认 NAT 网络未运行或 cloud-init 尚未完成 | `virsh net-list --all` 检查 default；查看 `virsh console <vm>` |
+| 长时间没有 IP | 默认 NAT 网络未运行、cloud-init 尚未完成或启动参数被覆盖 | `virsh net-list --all` 检查 default；查看 `virsh console <vm>`，确认 UEFI 与只读 virtio seed 配置仍在 |
 | qcow2 permission denied | 存储目录或基础镜像不允许 libvirt/qemu 读取 | 重新执行准备脚本，检查 `/var/lib/libvirt/images/chronicler` 所有权和模式 |
 
 ## 回滚
