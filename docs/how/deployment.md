@@ -1,8 +1,8 @@
 # 部署与交付机制
 
-> 版本：v1.2 · 日期：2026-11-10 · 状态：生效
+> 版本：v1.3 · 日期：2026-11-12 · 状态：生效
 > 定位：环境的交付形态与部署机制（WHY/WHAT 摘要见 ../why/vision.md、../what/environment.md）；操作步骤见 ../runbooks/deploy.md
-> 关联需求：FR-ENV-006、NFR-003、NFR-004、NFR-006
+> 关联需求：FR-ENV-006、FR-ENV-007、NFR-003、NFR-004、NFR-006
 
 ## 1. WHY / WHAT 摘要
 
@@ -51,6 +51,10 @@ aisys-installer（Python/Textual TUI + FastAPI 管理页）：环境探测 → �
 由组件自己的 initialize hook 在 configure/verify 阶段检查宿主依赖。核心只理解 driver 和 hook 契约，不包含
 KVM、Hyper-V 或组件名称分支。
 
+管理员门户通过 `plugin.yaml.actions` 渲染声明式操作。`routers/tools.py` 只接收 action ID 与字段值，
+`tools.run_component_action` 完成白名单、类型、范围和正则校验，再由 `component_exec.run_component_capability`
+按组件目录锁定脚本执行。参数模板只允许完整 `{field}` 占位，不支持 shell、拼接表达式或客户端指定脚本。
+
 虚拟机组件结构：
 
 ```text
@@ -58,7 +62,7 @@ components/virtual-machines/
 ├── plugin.yaml / setup.yaml   # Linux 平台和资源配置声明
 ├── SKILL.md                   # Agent 的安全调用说明
 └── hooks/
-    ├── vm.py                  # 稳定 CLI/JSON 契约与平台分派
+    ├── vm.py                  # 稳定 CLI/JSON 契约与平台分派（含安全范围内实例列表）
     ├── linux_libvirt.py       # KVM/libvirt 实现
     └── initialize.py          # 初始化时只读 probe
 ```

@@ -8,5 +8,36 @@ critical: false
 driver: external
 enabled: true
 note: VM 生命周期能力；当前实现 Linux/KVM，执行任何操作前先 probe
+actions:
+  - {id: probe, label: 环境检查, capability: vm.py, args: [probe], timeout_sec: 30}
+  - {id: list, label: 实例列表, capability: vm.py, args: [list], timeout_sec: 30}
+  - id: create
+    label: 创建临时 VM
+    capability: vm.py
+    args: [create, '{build_id}']
+    timeout_sec: 180
+    fields:
+      - {key: build_id, label: 构建 ID, kind: text, required: true, pattern: '^[a-z0-9][a-z0-9-]{0,39}$', validation_message: 构建 ID 只允许小写字母、数字和连字符}
+  - id: status
+    label: 查看状态
+    capability: vm.py
+    args: [status, '{build_id}']
+    fields:
+      - {key: build_id, label: 构建 ID, kind: text, required: true, pattern: '^[a-z0-9][a-z0-9-]{0,39}$'}
+  - id: ip
+    label: 获取 IP
+    capability: vm.py
+    args: [ip, '{build_id}', --wait, '{wait_seconds}']
+    timeout_sec: 180
+    fields:
+      - {key: build_id, label: 构建 ID, kind: text, required: true, pattern: '^[a-z0-9][a-z0-9-]{0,39}$'}
+      - {key: wait_seconds, label: 等待秒数, kind: integer, required: true, default: 120, min: 0, max: 180}
+  - id: destroy
+    label: 销毁临时 VM
+    capability: vm.py
+    args: [destroy, '{build_id}']
+    danger: true
+    fields:
+      - {key: build_id, label: 构建 ID, kind: text, required: true, pattern: '^[a-z0-9][a-z0-9-]{0,39}$'}
 data:
   private: true

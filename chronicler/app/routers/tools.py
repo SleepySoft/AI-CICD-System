@@ -1,7 +1,7 @@
 """组件路由（FR-MGR-001/022）：状态/日志/详情登录可读；启停/自启开关仅 admin"""
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import tools
 from ..auth import current_user, require_admin
@@ -14,6 +14,10 @@ class AutostartBody(BaseModel):
     enabled: bool
 
 
+class ComponentActionBody(BaseModel):
+    params: dict[str, str | int] = Field(default_factory=dict)
+
+
 @router.get("")
 async def list_(user: dict = Depends(current_user)):
     return tools.list_tools(user)
@@ -23,6 +27,14 @@ async def list_(user: dict = Depends(current_user)):
 async def set_autostart(name: str, body: AutostartBody, user: dict = Depends(require_admin)):
     result = tools.set_autostart(name, body.enabled)
     audit(user["username"], "tool.autostart", name, f"enabled={body.enabled}")
+    return result
+
+
+@router.post("/{name}/actions/{action_id}")
+async def component_action(name: str, action_id: str, body: ComponentActionBody,
+                           user: dict = Depends(require_admin)):
+    result = tools.run_component_action(name, action_id, body.params)
+    audit(user["username"], "tool.action", name, f"action={action_id}")
     return result
 
 

@@ -102,8 +102,10 @@
                   </div>
                   <div class="tool-desc">{{ t.name }} · {{ toolStatusText(t) }}</div>
                   <el-button v-if="t.url" size="small" type="primary" plain @click="open(t.url)">打开</el-button>
-                  <el-button size="small" text @click="openToolLogs(t)">日志</el-button>
+                  <el-button v-if="t.driver==='docker'" size="small" text @click="openToolLogs(t)">日志</el-button>
                   <el-button size="small" text @click="openToolDetail(t)">详情</el-button>
+                  <el-button v-for="a in (t.actions || [])" :key="a.id" size="small"
+                    :type="a.danger ? 'danger' : 'primary'" plain @click="openToolAction(t,a)">{{ a.label }}</el-button>
                   <template v-if="isAdmin && t.driver==='docker'">
                     <el-button v-if="t.status==='absent'" size="small" type="primary" plain @click="ctlTool(t,'deploy')">部署</el-button>
                     <el-button v-if="t.status==='stopped'" size="small" type="success" plain @click="ctlTool(t,'start')">启动</el-button>
@@ -805,6 +807,22 @@
         </template>
       </el-descriptions>
     </el-dialog>
+
+    <!-- 组件声明式操作 -->
+    <el-dialog v-model="showToolAction" :title="(toolActionDef?.label || '组件操作') + ' · ' + (toolActionTool?.desc || toolActionTool?.name || '')" width="600px">
+      <el-form v-if="toolActionDef" label-position="top" size="small">
+        <el-form-item v-for="field in (toolActionDef.fields || [])" :key="field.key" :label="field.label || field.key" :required="field.required">
+          <el-input-number v-if="field.kind === 'integer'" v-model="toolActionForm[field.key]"
+            :min="field.min" :max="field.max" style="width:100%"></el-input-number>
+          <el-input v-else v-model="toolActionForm[field.key]" :placeholder="field.label || field.key"></el-input>
+        </el-form-item>
+      </el-form>
+      <pre v-if="toolActionResult" class="log-view">{{ toolActionResult }}</pre>
+      <template #footer>
+        <el-button @click="showToolAction = false">关闭</el-button>
+        <el-button :type="toolActionDef?.danger ? 'danger' : 'primary'" @click="executeToolAction" :loading="toolActionRunning">执行</el-button>
+      </template>
+    </el-dialog>
         <!-- 新增文本秘密 -->
     <el-dialog v-model="showVaultText" title="新增文本秘密" width="520px">
       <el-form label-position="top" size="small">
@@ -954,6 +972,6 @@
 <script src="/vendor/icons.iife.min.js"></script>
 <script src="/vendor/marked.umd.js"></script>
 <script src="/vendor/purify.min.js"></script>
-<script src="/app.js?v=8"></script>
+<script src="/app.js?v=9"></script>
 </body>
 </html>

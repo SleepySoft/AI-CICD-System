@@ -1,8 +1,8 @@
 # Runbook: 准备并验证 Linux/KVM 临时测试 VM
 
-> 版本：v1.0 · 日期：2026-11-10 · 状态：生效
+> 版本：v1.1 · 日期：2026-11-12 · 状态：生效
 > 适用：Ubuntu Linux 宿主，CPU 虚拟化已开启，操作者具有 sudo 权限
-> 关联：FR-ENV-006；`scripts/setup-vm-linux.sh`；`chronicler/components/virtual-machines/`
+> 关联：FR-ENV-006、FR-ENV-007；`scripts/setup-vm-linux.sh`；`chronicler/components/virtual-machines/`
 
 ## 目的
 
@@ -26,6 +26,8 @@
    ```bash
    python chronicler/components/virtual-machines/hooks/vm.py probe
    ```
+6. 登录 Chronicler 管理员首页，在“研发 / 临时测试虚拟机”卡片点击“环境检查”。需要人工管理时，先用“实例列表”
+   确认范围，再以相同构建 ID 执行创建、状态/IP 查询或销毁；销毁对话框必须二次确认。
 
 ## 验证
 
@@ -33,6 +35,7 @@
 
 ```bash
 python chronicler/components/virtual-machines/hooks/vm.py create smoke-1
+python chronicler/components/virtual-machines/hooks/vm.py list
 python chronicler/components/virtual-machines/hooks/vm.py ip smoke-1 --wait 120
 python chronicler/components/virtual-machines/hooks/vm.py status smoke-1
 python chronicler/components/virtual-machines/hooks/vm.py destroy smoke-1

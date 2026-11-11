@@ -22,6 +22,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(description="Chronicler 临时 VM 控制")
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("probe")
+    commands.add_parser("list")
     for name in ("create", "status", "destroy"):
         item = commands.add_parser(name)
         item.add_argument("build_id")
@@ -57,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
         backend = LinuxLibvirtBackend.from_environment()
         if args.command == "probe":
             result = backend.probe()
+        elif args.command == "list":
+            result = backend.list()
         elif args.command == "create":
             result = backend.create(args.build_id)
         elif args.command == "status":

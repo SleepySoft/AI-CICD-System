@@ -42,13 +42,32 @@ def run_capability(script: str, args: list[str], timeout: int = 120,
         return result
 
 
+def run_component_capability(name: str, script: str, args: list[str], timeout: int = 120,
+                             env: dict[str, str] | None = None) -> dict:
+    """按组件名执行能力；供声明式 Web 操作使用，避免同名能力提供者歧义。"""
+    with stage("component.capability", f"{name}/{script}") as outcome:
+        result = _run_component_capability(name, script, args, timeout, env)
+        outcome["result"] = "success" if result.get("ok") else "failed"
+        record("component.capability.result", f"{name}/{script}", result=outcome["result"])
+        return result
+
+
 def _run_capability(script: str, args: list[str], timeout: int,
                     env: dict[str, str] | None) -> dict | None:
     """执行提供该能力的组件脚本；无提供者返回 None。"""
     name = find_capability(script)
     if not name:
         return None
+    return _run_component_capability(name, script, args, timeout, env)
+
+
+def _run_component_capability(name: str, script: str, args: list[str], timeout: int,
+                              env: dict[str, str] | None) -> dict:
+    if not name or Path(name).name != name or not script.endswith(".py") or Path(script).name != script:
+        raise ValueError("非法组件能力路径")
     path = Cfg.COMPONENTS_DIR / name / "hooks" / script
+    if not path.is_file():
+        raise ValueError(f"组件 {name} 未提供能力 {script}")
     capability_env = _capability_env(name)
     if env:
         capability_env.update(env)

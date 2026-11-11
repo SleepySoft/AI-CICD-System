@@ -1,8 +1,8 @@
 # 环境规格（组件服务与域名契约）
 
-> 版本：v1.2 · 日期：2026-11-10 · 状态：生效
+> 版本：v1.3 · 日期：2026-11-12 · 状态：生效
 > 定位：环境对外可见的规格与契约——服务清单、域名、启停契约、资源分档；内部机制见 ../how/deployment.md
-> 关联需求：FR-ENV-001 ~ FR-ENV-006、NFR-003、NFR-006、NFR-008、NFR-009
+> 关联需求：FR-ENV-001 ~ FR-ENV-007、NFR-003、NFR-006、NFR-008、NFR-009
 
 ## 1. WHY
 
@@ -55,11 +55,15 @@ Keycloak 预置 realm：组 `dev` / `boss`；token 的 `groups` claim 为各系�
 - **Git 为事实源**（ADR-0013）：可文本化数据（配置、文档、需求、Prompt、报告、知识、任务元数据）以 Git 仓库为事实源；DB（Postgres 各库）与二进制数据（向量索引、镜像、构建产物）仅作可重建/可导出的运行时层。
 - **备份**（ADR-0015/0027）：`python -m chronicler backup` 组件化编排（组件 `hooks/backup.py` 声明自身覆盖范围），操作见 ../runbooks/backup-restore.md。
 
-### 2.6 宿主能力组件契约（FR-ENV-006）
+### 2.6 宿主能力组件契约（FR-ENV-006、FR-ENV-007）
 
 宿主能力组件使用 `driver: external`，不伪装为 Docker 服务。虚拟机组件公开稳定动作：
-`probe`、`create <build-id>`、`status <build-id>`、`ip <build-id>`、`destroy <build-id>`；响应最后一行是
+`probe`、`list`、`create <build-id>`、`status <build-id>`、`ip <build-id>`、`destroy <build-id>`；响应最后一行是
 含 `ok`、`platform`、`backend` 的 JSON。`build-id`、VM 名称前缀和存储根共同构成资源边界。
+
+组件可在 `plugin.yaml.actions` 自述管理员操作：操作 ID/标签、能力脚本、固定参数模板、字段类型与约束、超时和
+危险标记。统一门户按声明生成表单；服务端只接受声明字段，将值代入完整占位参数后按组件名执行能力。客户端
+不得提交脚本名、任意命令或声明外参数。危险操作在页面二次确认，所有执行通过统一能力审计记录且不记录参数值。
 
 当前仅 `platforms: [linux]`，后端为 KVM/libvirt。未来 Windows 后端应保持相同动作和响应语义，内部改用
 Hyper-V；平台不支持、宿主依赖缺失或权限不足时必须在 `probe` 阶段失败，禁止部分创建。平台后端选择见

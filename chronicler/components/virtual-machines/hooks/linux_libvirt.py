@@ -229,6 +229,25 @@ class LinuxLibvirtBackend:
         return {"id": build_id, "name": name, "exists": True, "state": state,
                 "directory": str(directory)}
 
+    def list(self) -> dict:
+        """只枚举本组件前缀且 build-id 合法的域，不接触其它 libvirt VM。"""
+        result = self._virsh("list", "--all", "--name")
+        marker = self.config.prefix + "-"
+        instances = []
+        for name in sorted(line.strip() for line in result.stdout.splitlines() if line.strip()):
+            if not name.startswith(marker):
+                continue
+            build_id = name[len(marker):]
+            if not _ID.fullmatch(build_id):
+                continue
+            state = self._virsh("domstate", name).stdout.strip().lower()
+            item = {"id": build_id, "name": name, "state": state}
+            address = self._ip_once(name)
+            if address:
+                item["ip"] = address
+            instances.append(item)
+        return {"instances": instances, "count": len(instances)}
+
     def _ip_once(self, name: str) -> str:
         result = self._virsh("domifaddr", name, "--source", "lease", "--full", check=False)
         if result.returncode:

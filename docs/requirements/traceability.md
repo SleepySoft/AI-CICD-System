@@ -1,6 +1,6 @@
 # 追溯矩阵
 
-> 版本：v1.16 · 日期：2026-09-28 · 状态：生效
+> 版本：v1.17 · 日期：2026-11-12 · 状态：生效
 > 定位：需求 ID ↔ 设计章节 ↔ 实现位置 ↔ 验证手段。Agent 做 gap 分析的输入；改代码必须同步本表。
 
 ## 功能需求（FR）
@@ -13,6 +13,7 @@
 | FR-ENV-004 | 状态监控 | what/environment.md §服务清单 | chronicler/components/uptime-kuma/ | 人工：Uptime Kuma 面板 |
 | FR-ENV-005 | SSO 统一认证 | what/environment.md §SSO 契约 | chronicler/components/keycloak/realm/ | scripts/check-kc.sh |
 | FR-ENV-006 | 跨平台临时虚拟机能力 | what/environment.md §宿主能力组件契约；how/deployment.md §宿主能力组件 | chronicler/components/virtual-machines/（Linux/KVM 后端） | `python -m unittest chronicler.tests.test_vm_component`；docs/runbooks/vm-linux.md |
+| FR-ENV-007 | 统一门户管理临时虚拟机 | what/environment.md §宿主能力组件契约；how/deployment.md §宿主能力组件 | components/virtual-machines/plugin.yaml + app/component_exec.py + app/tools.py + routers/tools.py + static/ | `python -m unittest chronicler.tests.test_component_actions chronicler.tests.test_component_exec chronicler.tests.test_vm_component`；docs/runbooks/vm-linux.md |
 | FR-CI-001 | push 自动触发流水线 | how/images-toolchain.md | chronicler/components/jenkins/（chronicler-selftest 流水线，GitHub SSH 直拉 + pollSCM 兜底） | 人工：push 后观察 Jenkins 新构建 |
 | FR-CI-002 | 一次性容器内构建 | how/images-toolchain.md | chronicler/components/jenkins/（inbound agents） | 人工：构建日志 |
 | FR-CI-003 | Allure 报告归档 | how/images-toolchain.md | chronicler/components/jenkins/（allure-jenkins-plugin） | 人工：Jenkins 报告页 |

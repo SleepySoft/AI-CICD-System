@@ -26,6 +26,9 @@ from .runtime import PROFILE, component_python
 
 _docker = None
 _compose_lock = threading.Lock()
+_ACTION_ID = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+_ACTION_FIELD = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+_CAPABILITY_SCRIPT = re.compile(r"^[a-z][a-z0-9_-]*\.py$")
 
 
 def _client() -> docker.DockerClient:
@@ -123,7 +126,7 @@ def _compose_up_cmd(tool: dict) -> tuple[list, dict, str | None]:
     """构造组件 compose 拉起命令（args, env, 待清理的临时 env 文件或 None）。"""
     compose_file = Path(tool["_dir"]) / "compose.yml"
     if not compose_file.is_file():
-        raise HTTPException(status_code=400, detail=f"组件无部署定义（缺 compose.yml）")
+        raise HTTPException(status_code=400, detail="组件无部署定义（缺 compose.yml）")
     env = {**os.environ,
            "REPO_ROOT": str(PROFILE.install_root),
             "COMPONENTS_ROOT": str(Cfg.COMPONENTS_DIR),
@@ -393,6 +396,71 @@ def list_tools(user: dict) -> list[dict]:
         out.append({**{k: v for k, v in t.items()},
                     "status": container_status(t.get("container"))})
     return out
+
+
+def run_component_action(name: str, action_id: str, supplied: dict) -> dict:
+    """执行 plugin.yaml 声明的受限组件操作；客户端不能提供脚本名或任意参数。"""
+    tool = get_tool(name)
+    if not _ACTION_ID.fullmatch(action_id):
+        raise HTTPException(status_code=404, detail="未知组件操作")
+    actions = tool.get("actions") or []
+    action = next((item for item in actions if item.get("id") == action_id), None)
+    if not action:
+        raise HTTPException(status_code=404, detail="未知组件操作")
+    script = str(action.get("capability") or "")
+    if not _CAPABILITY_SCRIPT.fullmatch(script):
+        raise HTTPException(status_code=500, detail="组件操作声明非法")
+    fields = action.get("fields") or []
+    allowed = {str(field.get("key")) for field in fields}
+    unknown = set(supplied) - allowed
+    if unknown:
+        raise HTTPException(status_code=422, detail="未知操作参数：" + "、".join(sorted(unknown)))
+    values = {}
+    for field in fields:
+        key = str(field.get("key") or "")
+        if not _ACTION_FIELD.fullmatch(key):
+            raise HTTPException(status_code=500, detail="组件操作字段声明非法")
+        raw = supplied.get(key, field.get("default"))
+        if field.get("required") and raw in (None, ""):
+            raise HTTPException(status_code=422, detail=f"缺少参数：{field.get('label') or key}")
+        if field.get("kind") == "integer":
+            try:
+                value = int(raw)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=422, detail=f"{field.get('label') or key} 必须是整数") from exc
+            if field.get("min") is not None and value < int(field["min"]):
+                raise HTTPException(status_code=422, detail=f"{field.get('label') or key} 小于允许值")
+            if field.get("max") is not None and value > int(field["max"]):
+                raise HTTPException(status_code=422, detail=f"{field.get('label') or key} 超出允许值")
+        else:
+            value = str(raw or "")
+            if len(value) > int(field.get("max_length", 128)):
+                raise HTTPException(status_code=422, detail=f"{field.get('label') or key} 过长")
+            pattern = field.get("pattern")
+            if pattern and not re.fullmatch(str(pattern), value):
+                raise HTTPException(status_code=422, detail=field.get("validation_message") or
+                                    f"{field.get('label') or key} 格式无效")
+        values[key] = str(value)
+    args = []
+    for template in action.get("args") or []:
+        item = str(template)
+        match = re.fullmatch(r"\{([a-z][a-z0-9_]*)\}", item)
+        if match:
+            if match.group(1) not in values:
+                raise HTTPException(status_code=500, detail="组件操作参数模板非法")
+            item = values[match.group(1)]
+        elif "{" in item or "}" in item:
+            raise HTTPException(status_code=500, detail="组件操作参数模板非法")
+        args.append(item)
+    timeout = max(1, min(int(action.get("timeout_sec", 120)), 600))
+    from .component_exec import run_component_capability
+    try:
+        result = run_component_capability(name, script, args, timeout=timeout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(status_code=422, detail=f"组件操作失败：{type(exc).__name__}") from exc
+    if not result.get("ok"):
+        raise HTTPException(status_code=422, detail=result.get("error") or "组件操作失败")
+    return result
 
 
 def _get_container(tool: dict):

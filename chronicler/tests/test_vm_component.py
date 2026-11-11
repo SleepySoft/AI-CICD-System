@@ -62,6 +62,26 @@ class VirtualMachineComponentTest(unittest.TestCase):
             with patch.object(backend, "_virsh", return_value=result):
                 self.assertEqual("192.168.122.77", backend._ip_once("test"))
 
+    def test_list_only_returns_owned_valid_domains(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            backend = vm.LinuxLibvirtBackend(self.config(Path(tmp)))
+
+            def fake_virsh(*args, **_kwargs):
+                if args[:3] == ("list", "--all", "--name"):
+                    stdout = "chronicler-ci-build-2\nproduction-db\nchronicler-ci-BAD\n"
+                elif args[0] == "domstate":
+                    stdout = "running\n"
+                else:
+                    stdout = ""
+                return type("Result", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
+
+            with patch.object(backend, "_virsh", side_effect=fake_virsh), \
+                    patch.object(backend, "_ip_once", return_value="192.168.122.44"):
+                result = backend.list()
+            self.assertEqual(1, result["count"])
+            self.assertEqual("build-2", result["instances"][0]["id"])
+            self.assertEqual("192.168.122.44", result["instances"][0]["ip"])
+
     def test_create_builds_overlay_seed_and_scoped_domain(self):
         with tempfile.TemporaryDirectory() as tmp:
             backend = vm.LinuxLibvirtBackend(self.config(Path(tmp)))

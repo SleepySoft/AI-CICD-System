@@ -61,6 +61,18 @@ class ComponentExecTest(unittest.TestCase):
         assert result is not None and result["ok"] and result["field"] == "secret-value"
         self.assertNotIn("secret-value", json.dumps(db.q("SELECT * FROM audit_log")))
 
+    def test_named_capability_does_not_select_another_provider(self):
+        self._add_component("alpha")
+        self._add_component("beta")
+        result = component_exec.run_component_capability("beta", "echo.py", ["named"])
+        self.assertTrue(result["ok"])
+        self.assertEqual(["named"], result["args"])
+
+    def test_named_capability_rejects_path_escape(self):
+        self._add_component("demo")
+        with self.assertRaisesRegex(ValueError, "非法组件能力路径"):
+            component_exec.run_component_capability("demo", "../echo.py", [])
+
 
 if __name__ == "__main__":
     unittest.main()

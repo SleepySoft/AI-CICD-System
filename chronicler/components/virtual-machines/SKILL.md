@@ -18,6 +18,7 @@ description: 管理隔离的临时测试 VM。当前仅支持 Linux 宿主的 KV
 
 ```bash
 python chronicler/components/virtual-machines/hooks/vm.py probe
+python chronicler/components/virtual-machines/hooks/vm.py list
 python chronicler/components/virtual-machines/hooks/vm.py create <build-id>
 python chronicler/components/virtual-machines/hooks/vm.py status <build-id>
 python chronicler/components/virtual-machines/hooks/vm.py ip <build-id> --wait 120

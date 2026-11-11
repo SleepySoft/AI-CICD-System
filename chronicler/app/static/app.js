@@ -39,6 +39,12 @@ const app = createApp({
     const toolLogText = ref("");
     const showToolDetail = ref(false);
     const toolDetail = ref(null);
+    const showToolAction = ref(false);
+    const toolActionTool = ref(null);
+    const toolActionDef = ref(null);
+    const toolActionForm = ref({});
+    const toolActionResult = ref("");
+    const toolActionRunning = ref(false);
     const showDeploy = ref(false);
     const deployName = ref("");
     const deployState = ref("idle");
@@ -677,6 +683,34 @@ const app = createApp({
       try { toolDetail.value = await api(`/api/tools/${t.name}/detail`); }
       catch (e) { toast.err(e); showToolDetail.value = false; }
     }
+    function openToolAction(tool, action) {
+      toolActionTool.value = tool;
+      toolActionDef.value = action;
+      toolActionForm.value = Object.fromEntries((action.fields || []).map(field =>
+        [field.key, field.default ?? (field.kind === "integer" ? 0 : "")]));
+      toolActionResult.value = "";
+      showToolAction.value = true;
+    }
+    async function executeToolAction() {
+      const tool = toolActionTool.value, action = toolActionDef.value;
+      if (!tool || !action) return;
+      if (action.danger) {
+        try {
+          await ElementPlus.ElMessageBox.confirm(
+            `确认执行“${action.label}”？操作仅限组件前缀下的临时资源，但可能中断正在运行的测试。`,
+            "危险组件操作", { type: "error", confirmButtonText: "确认执行", cancelButtonText: "取消" });
+        } catch (_) { return; }
+      }
+      toolActionRunning.value = true;
+      try {
+        const result = await api(`/api/tools/${encodeURIComponent(tool.name)}/actions/${encodeURIComponent(action.id)}`,
+          { method: "POST", body: JSON.stringify({ params: toolActionForm.value }) });
+        toolActionResult.value = JSON.stringify(result, null, 2);
+        toast.ok(`${action.label}执行成功`);
+        loadTools();
+      } catch (e) { toast.err(e); }
+      finally { toolActionRunning.value = false; }
+    }
     async function openDeploy(t) {
       showDeploy.value = true; deployName.value = t.name;
       deployState.value = "running"; deployLines.value = [];
@@ -1026,6 +1060,8 @@ const app = createApp({
       defaultHarness, defaultPublishPolicy, showHarnessForm, editingHarnessName, harnessForm,
       tools, loadingTools, groupedTools, users, newUser,
       showToolLog, toolLogName, toolLogText, showToolDetail, toolDetail,
+      showToolAction, toolActionTool, toolActionDef, toolActionForm, toolActionResult,
+      toolActionRunning, openToolAction, executeToolAction,
       showDeploy, deployName, deployState, deployLines, openDeploy, closeDeploy,
       toggleAutostart, openToolLogs, refreshToolLogs, openToolDetail, fmtUptime, fmtPorts,
       showNewProject, newProject, showEdit, editProject, editForm,
