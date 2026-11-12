@@ -7,10 +7,10 @@ resources: {memory_mb: 8192, disk_mb: 61440}
 fields:
   - {key: VM_LIBVIRT_URI, label: libvirt URI, kind: text, required: true, default: 'qemu:///system'}
   - {key: VM_STORAGE_ROOT, label: 临时 VM 存储目录, kind: path, required: true, default: '/var/lib/libvirt/images/chronicler/runs'}
-  - {key: VM_BASE_IMAGE, label: Linux 基础镜像, kind: path, required: true, default: '/var/lib/libvirt/images/chronicler/jammy-server-cloudimg-amd64-disk-kvm.img'}
+  - {key: VM_BASE_IMAGE, label: Linux 基础镜像, kind: path, required: true, default: '/var/lib/libvirt/images/chronicler/noble-server-cloudimg-amd64.img'}
   - {key: VM_SSH_PUBLIC_KEY_PATH, label: cloud-init SSH 公钥, kind: path, required: true}
   - {key: VM_NETWORK, label: libvirt NAT 网络, kind: text, required: true, default: default}
-  - {key: VM_OS_VARIANT, label: virt-install OS 变体, kind: text, required: true, default: ubuntu22.04}
+  - {key: VM_OS_VARIANT, label: virt-install OS 变体, kind: text, required: true, default: ubuntu24.04}
   - {key: VM_NAME_PREFIX, label: 临时 VM 名称前缀, kind: text, required: true, default: chronicler-ci}
   - {key: VM_DEFAULT_MEMORY_MB, label: 默认内存 MiB, kind: integer, required: true, default: 6144}
   - {key: VM_DEFAULT_VCPUS, label: 默认 vCPU, kind: integer, required: true, default: 4}

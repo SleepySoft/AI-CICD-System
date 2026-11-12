@@ -1,6 +1,6 @@
 # 部署与交付机制
 
-> 版本：v1.3 · 日期：2026-11-12 · 状态：生效
+> 版本：v1.4 · 日期：2026-11-12 · 状态：生效
 > 定位：环境的交付形态与部署机制（WHY/WHAT 摘要见 ../why/vision.md、../what/environment.md）；操作步骤见 ../runbooks/deploy.md
 > 关联需求：FR-ENV-006、FR-ENV-007、NFR-003、NFR-004、NFR-006
 
@@ -69,7 +69,8 @@ components/virtual-machines/
 
 Linux 每次 `create` 在固定存储根下创建 qcow2 差分盘与 cloud-init seed，通过 `virt-install` 定义并启动 VM；
 `destroy` 只接受合法 build-id，反向校验名称前缀和实例目录后销毁定义及派生目录。组件不自动执行 apt 或提权，
-宿主准备由 runbook 脚本显式完成。未来 Windows 后端进入同一组件并复用 `vm.py` 契约，不复制 CI 流程。
+默认 Linux 基线为 Ubuntu 24.04 LTS；宿主准备由 runbook 脚本显式完成。未来 Windows 后端进入同一组件并复用
+`vm.py` 契约，不复制 CI 流程。
 
 ## 3. 决策与备选
 

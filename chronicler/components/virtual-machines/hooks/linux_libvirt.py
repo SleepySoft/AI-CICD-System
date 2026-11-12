@@ -64,11 +64,11 @@ class Config:
             storage_root=_absolute("VM_STORAGE_ROOT", "/var/lib/libvirt/images/chronicler/runs"),
             base_image=_absolute(
                 "VM_BASE_IMAGE",
-                "/var/lib/libvirt/images/chronicler/jammy-server-cloudimg-amd64-disk-kvm.img",
+                "/var/lib/libvirt/images/chronicler/noble-server-cloudimg-amd64.img",
             ),
             ssh_public_key=_absolute("VM_SSH_PUBLIC_KEY_PATH", default_key),
             network=os.environ.get("VM_NETWORK", "default").strip(),
-            os_variant=os.environ.get("VM_OS_VARIANT", "ubuntu22.04").strip(),
+            os_variant=os.environ.get("VM_OS_VARIANT", "ubuntu24.04").strip(),
             prefix=prefix,
             memory_mb=_integer("VM_DEFAULT_MEMORY_MB", 6144, 1024, 32768),
             vcpus=_integer("VM_DEFAULT_VCPUS", 4, 1, 16),

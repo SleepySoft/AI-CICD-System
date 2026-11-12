@@ -1,6 +1,6 @@
 # Runbook: 准备并验证 Linux/KVM 临时测试 VM
 
-> 版本：v1.1 · 日期：2026-11-12 · 状态：生效
+> 版本：v1.2 · 日期：2026-11-12 · 状态：生效
 > 适用：Ubuntu Linux 宿主，CPU 虚拟化已开启，操作者具有 sudo 权限
 > 关联：FR-ENV-006、FR-ENV-007；`scripts/setup-vm-linux.sh`；`chronicler/components/virtual-machines/`
 
@@ -15,7 +15,8 @@
    test -e /dev/kvm && ls -l /dev/kvm
    ```
 2. 执行宿主准备脚本。脚本安装 KVM/libvirt、OVMF 和 cloud-init 工具，启用默认 NAT 网络，校验后保存
-   Ubuntu Jammy KVM 优化基础镜像，并生成 VM 专用 SSH key；既有镜像和 key 不会被覆盖。
+   Ubuntu Noble 云基础镜像，并生成 VM 专用 SSH key；既有镜像和 key 不会被覆盖。Noble 默认提供 Python 3.12，
+   可覆盖声明 Python ≥3.11 的应用从零部署验收。
    ```bash
    bash scripts/setup-vm-linux.sh
    ```

@@ -24,7 +24,7 @@ class VirtualMachineComponentTest(unittest.TestCase):
         key.write_text("ssh-ed25519 AAAATEST chronicler-test\n", encoding="utf-8")
         return vm.Config(
             uri="qemu:///system", storage_root=root / "runs", base_image=base,
-            ssh_public_key=key, network="default", os_variant="ubuntu22.04",
+            ssh_public_key=key, network="default", os_variant="ubuntu24.04",
             prefix="chronicler-ci", memory_mb=6144, vcpus=4, disk_gb=60,
         )
 

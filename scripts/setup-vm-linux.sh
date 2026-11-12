@@ -5,9 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO_ROOT=$(pwd)
 RUN_USER=$(id -un)
-IMAGE=jammy-server-cloudimg-amd64-disk-kvm.img
-IMAGE_URL="https://cloud-images.ubuntu.com/jammy/current/$IMAGE"
-SUMS_URL=https://cloud-images.ubuntu.com/jammy/current/SHA256SUMS
+IMAGE=noble-server-cloudimg-amd64.img
+IMAGE_URL="https://cloud-images.ubuntu.com/noble/current/$IMAGE"
+SUMS_URL=https://cloud-images.ubuntu.com/noble/current/SHA256SUMS
 VM_ROOT=/var/lib/libvirt/images/chronicler
 BASE_IMAGE="$VM_ROOT/$IMAGE"
 STORAGE_ROOT="$VM_ROOT/runs"
