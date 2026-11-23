@@ -9,6 +9,15 @@
 2. **环境底座**（可选）：Docker Compose 编排 Gitea / Jenkins / Keycloak / Qdrant / Outline / OpenProject 等；
    terminal-runtime/ATR 为 sandbox profile（可选隔离沙箱，ADR-0021）。WSL/VM 镜像是对 Compose 的封装。
 
+## 规范资产引用（dev-standards）
+
+本项目遵循 `C:\D\code\dev-standards` 规范资产库（AGENTS.md 只收核心子集，细则进库维护）：
+
+- **军规第零条**：每改动完成即提交（中文 message），不主动 push，不 rebase；
+- **军规第一条**：数据/备份/附件永不入部署目录，Docker 禁匿名卷/数据卷，显式物理映射（本项目落点：NFR-008/009，三层 data/ 显式挂宿主）；
+- **军规第四条**：踩坑二分法——绑定本工程设计的坑留在本文/项目文档；通用环境坑入规范库 `L4-pitfalls/`（本文「已知环境坑」中标注〔规范库〕的条目已有正式档案）；
+- **军规第五条**：讨论、调查类文档落盘文件名带日期前缀（`YYYY-MM-DD-主题.md`）。
+
 ## 关键文档
 
 - `docs/README.md` —— 文档索引（WHY→WHAT→HOW 分层 + 需求 ID 追溯 + 阅读路径）
@@ -121,9 +130,11 @@ chronicler\.venv-win\Scripts\python.exe -m chronicler serve   # 主入口；首�
 
 ## 已知环境坑（本机实测）
 
+> 分流约定：标注〔规范库〕的条目为通用坑，正式档案在 dev-standards `L4-pitfalls/`（单一事实源在规范库，此处保留上下文摘要）；未标注的为绑定本工程设计的坑，留在本文。
+
 - WSL 有原生 dockerd（docker.socket enabled+active），非常规 Docker Desktop shim（2026-08-27 实测复核）；
   容器常驻使 VM 不易被空闲回收，`.wslconfig` 设 `vmIdleTimeout=-1` 作双保险。
-- WSL 中 http_proxy（Clash）会拦截 127.0.0.1 的 curl → 脚本一律 `curl --noproxy '*'`。
+- WSL 中 http_proxy（Clash）会拦截 127.0.0.1 的 curl → 脚本一律 `curl --noproxy '*'`。〔规范库：ClashTUN劫持本机内网流量〕
 - Keycloak 26 健康端点在 **9000** 端口（非 8080）。
 - Gitea CLI 拒绝 root：`docker exec -u git`。
 - Jenkins 插件 ID 是 `allure-jenkins-plugin`（不是 `allure`）。
@@ -134,15 +145,15 @@ chronicler\.venv-win\Scripts\python.exe -m chronicler serve   # 主入口；首�
 - Jenkins API 的 POST 需要 crumb+cookie jar；URL 含 `[]` 要加 `curl -g`；JCasC jobs 脚本写错会导致 Jenkins 崩溃循环（RestartCount 飚升）——看 `docker logs` 的 InitReactorRunner 错误。
 - Windows 本机 `*.localhost` 可能被代理 fake-ip/DNS 劫持 → 用 `scripts/fix-hosts.ps1`（需管理员）
   把子域名钉到 127.0.0.1；写 hosts 用 `[System.IO.File]::AppendAllText`（Add-Content 预读编码会报“流不可读”）。
-- Windows Docker 下端口若落入 Hyper-V/WSL 排除区间（本机 2180-2279 覆盖 2222），容器 start 报
+- 〔规范库：Windows保留端口区间〕Windows Docker 下端口若落入 Hyper-V/WSL 排除区间（本机 2180-2279 覆盖 2222），容器 start 报
   `ports are not available ... forbidden by its access permissions`，但 netstat 看不到任何占用 →
   用 `netsh interface ipv4 show excludedportrange protocol=tcp` 查区间，把 `.env` 对应端口
   （如 `GITEA_SSH_PORT`）改到区间外（本机实测，2026-09-01）。
-- 手动 `docker compose --env-file .env -f chronicler/components/<name>/compose.yml` 时，`.env` 的
+- 〔规范库：compose-env按compose文件目录解析〕手动 `docker compose --env-file .env -f chronicler/components/<name>/compose.yml` 时，`.env` 的
   `DATA_ROOT=./data` 按 **compose 文件所在目录**解析 → 数据会落入组件目录（`chronicler/components/<name>/data/`）。
   手动操作须显式 `DATA_ROOT=<仓库根>/data`（或走首页工具面板「部署」，supervisor 注入绝对路径）（本机实测，2026-09-01）。
 - Windows 侧 Python subprocess 捕获输出必须显式 `encoding="utf-8", errors="replace"`
-  （`text=True` 用 GBK 解码，遇 UTF-8 提交信息 stdout 变 None，2026-08-27 实测）。
+  （`text=True` 用 GBK 解码，遇 UTF-8 提交信息 stdout 变 None，2026-08-27 实测）。〔规范库：Windows控制台子进程编码〕
 - **重置克隆删除残留**（2026-09-27 Windows 回归验证）：只读文件可使 `shutil.rmtree(ignore_errors=True)`
   静默留下损坏目录，随后同步再次提示「请重置克隆」。显式重置须验证路径属于该工程工作区、
   对删除遇到的只读文件清除只读位后重试，清理失败须报告原因并停止同步；操作见
@@ -165,10 +176,10 @@ chronicler\.venv-win\Scripts\python.exe -m chronicler serve   # 主入口；首�
 - **openproject:15 首次 seed 禁 zh-CN**（2026-09-15 实测 + 上游已知）：`OPENPROJECT_DEFAULT__LANGUAGE=zh-CN`
   时空库首启 seed 必炸 `RecordInvalid 名称重复`后容器退出；生产库是早前用英文 seed 的存量，不踩此路径。
   沙箱测试经 plugin.yaml `sandbox.env` 覆盖为 en 兑过（组件自述，核心零硬编码）。
-- **compose down 在 Docker Desktop Windows 上经常删不净**（2026-09-15 实测：14 容器剩 8）：
+- 〔规范库：DockerDesktop-compose-down删不净〕**compose down 在 Docker Desktop Windows 上经常删不净**（2026-09-15 实测：14 容器剩 8）：
   原因未完全定位（疑似逐个 stop 的宽限耗时/WSL 后端偶发挂起），沙箱销毁 = down（600s）+
   按 `com.docker.compose.project` 标签强制兑底清理，双保险，实测零残留。
-- **认证链实测四坑**（2026-09-16 全链路排障实录）：
+- **认证链实测四坑**（2026-09-16 全链路排障实录）：〔规范库：ClashTUN劫持本机内网流量，①见该档案〕
   ① httpx `trust_env=True` 会读 Windows 系统代理（Clash）注册表设置，127.0.0.1 请求被代理劫持返 502
   且 caddy 无日志——Python HTTP 客户端一律 `trust_env=False`（同 curl --noproxy '*' 军规）；
   ② keycloak 在 http 下也打 Secure 会话 Cookie（AUTH_SESSION_ID/KC_RESTART），浏览器因 localhost
