@@ -2,7 +2,9 @@
 
 ## 项目定位
 
-产品本体是 **Chronicler**（宿主侧 supervisor，ADR-0020/0022）；compose 栈是默认自带的可选底座。两部分：
+产品本体是 **Chronicler**（宿主侧 supervisor，ADR-0020/0022），Compose 栈是可选底座。核心方向分为程序控制的 CI/CD 分析与用户驱动的外部 Agent 工作。外部 Agent 通过 SKILL 取用规范、提示词和数据，并向系统回流经验。详见 [ADR-0053](docs/adr/0053-external-agent-skill-integration.md)。
+
+当前实现分为两部分：
 
 1. **Chronicler**（`chronicler/`）：宿主侧 Python 进程（FastAPI + SQLite + Vue3 CDN SPA），本地账密鉴权（admin/user），
    工程管理（git 链接）+ harness 登记（命令模板，ADR-0021）+ 任务执行（subprocess 拉起 agent CLI）+ 工具面板。
