@@ -43,7 +43,7 @@ credentials:
           - basicSSHUserPrivateKey:
               scope: GLOBAL
               id: host240-ssh
-              username: "${BUILD_HOST_USER:-sleepy}"
+              username: "sleepy"
               description: "宿主构建节点 SSH（linux-host）"
               privateKeySource:
                 fileOnMaster:
