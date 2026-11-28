@@ -39,6 +39,15 @@ credentials:
               id: gitea-admin
               username: "${GITEA_ADMIN_USER}"
               password: "${GITEA_ADMIN_PASSWORD}"
+          # 宿主构建节点（linux-host）的 SSH 凭据：私钥走容器内挂载文件，不进 JCasC 也不进仓库
+          - basicSSHUserPrivateKey:
+              scope: GLOBAL
+              id: host240-ssh
+              username: "${BUILD_HOST_USER:-sleepy}"
+              description: "宿主构建节点 SSH（linux-host）"
+              privateKeySource:
+                fileOnMaster:
+                  path: "/var/jenkins_home/.ssh-ro/id_rsa"
 
 # 注意：jobs 不写在 JCasC（job-dsl 脚本出错会让 Jenkins 崩溃循环，2026-08-29 实测）；
 # 任务创建走 scripts/wire-jenkins-job.sh（启动后经 REST 投递 config.xml）
