@@ -21,8 +21,12 @@ services:
     - ${DATA_ROOT:-./data}/public:/public
     - /var/run/docker.sock:/var/run/docker.sock
     - ${SSH_KEY_PATH:-/root/.ssh/id_rsa}:/run/ssh/id_rsa:ro
+    # 没有 caddy 时也能直接访问：宿主端口映射（caddy 反代 ci.localhost 仍可用容器内 8080）
+    ports:
+    - "${JENKINS_HTTP_PORT:-18080}:8080"
     extra_hosts:
     - git.localhost:host-gateway
+    - host240:host-gateway
     healthcheck:
       test:
       - CMD-SHELL
