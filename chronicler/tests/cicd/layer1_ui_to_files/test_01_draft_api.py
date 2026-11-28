@@ -1,0 +1,253 @@
+"""层1-A：界面提交 → API 契约（不落盘、不执行）。
+
+这一层只回答一个问题：**用户在向导里点的、填的东西，经 API 之后到底变成了什么**。
+关键约束（防回归）：
+- 秘密值永不进入草稿/状态响应/数据库文件；
+- 未知键、把秘密当普通值提交、格式不符，都必须 422 而不是静默吞掉；
+- 运行中禁止改配置（409），避免"改了配置却按旧计划执行"。
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from chronicler.app.initialization import config_store, preflight, router as setup_router, store
+
+pytestmark = pytest.mark.cicd
+
+
+@pytest.fixture()
+def docker_ok(monkeypatch):
+    """预检不依赖本机 Docker：返回全 pass 的检查结果。"""
+    monkeypatch.setattr(preflight, "run", lambda draft, require_docker=False, check_ports=False: {
+        "ok": True, "checks": [{"name": "Docker", "status": "pass", "message": "stub"}]})
+
+
+@pytest.fixture()
+def plain_client(sandbox):
+    """未解锁的客户端（模拟直接打开 /setup 页面而未持引导码）。"""
+    from fastapi.testclient import TestClient
+    from chronicler.app.main import create_app
+
+    store.ensure_installation()
+    with TestClient(create_app("bootstrap")) as client:
+        yield client
+
+
+def test_draft_requires_bootstrap_session(plain_client):
+    assert plain_client.get("/api/setup/draft").status_code == 401
+    assert plain_client.get("/api/setup/catalog").status_code == 200  # 目录本身是公开的
+
+
+def test_bootstrap_code_is_single_use(plain_client, sandbox):
+    from chronicler.app.initialization import security
+
+    code = security.issue_code()
+    assert plain_client.post("/api/setup/unlock", json={"code": code}).status_code == 200
+    # 同一个码第二次必定失败（一次性能力），且错误信息不泄露哈希
+    again = plain_client.post("/api/setup/unlock", json={"code": code})
+    assert again.status_code in (401, 410)
+    assert "bootstrap_token_hash" not in again.text
+
+
+def test_unknown_value_key_is_rejected(app_client, sandbox):
+    sandbox.component("demo", profiles=["recommended"])
+    response = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "recommended", "selections": [],
+        "values": {"NOT_A_DECLARED_KEY": "x"},
+        "secrets": {},
+    })
+    assert response.status_code == 422
+    assert "未知或必须作为秘密提交的配置键" in response.json()["detail"]
+    assert "NOT_A_DECLARED_KEY" in response.json()["detail"]
+
+
+def test_secret_declared_field_cannot_be_submitted_as_value(app_client, sandbox):
+    sandbox.component("demo", fields=[{
+        "key": "DEMO_API_TOKEN", "label": "演示令牌", "kind": "secret",
+        "secret_type": "api-token", "generate": "token", "generate_length": 24,
+        "rotation_risk": "low", "help": "演示用令牌。",
+    }])
+    response = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": ["demo"],
+        "values": {"DEMO_API_TOKEN": "leak-if-accepted"},
+        "secrets": {},
+    })
+    assert response.status_code == 422
+    assert "DEMO_API_TOKEN" in response.json()["detail"]
+    # 拒绝之后也不能残留在任何状态里
+    assert "leak-if-accepted" not in app_client.get("/api/setup/draft").text
+
+
+def test_unknown_secret_key_is_rejected(app_client, sandbox):
+    response = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": [],
+        "values": {}, "secrets": {"SOMETHING_ELSE": "v"},
+    })
+    assert response.status_code == 422
+    assert "未知秘密配置键" in response.json()["detail"]
+
+
+def test_secret_pattern_and_newline_are_rejected(app_client, sandbox):
+    sandbox.component("demo", fields=[{
+        "key": "DEMO_PASSWORD", "label": "演示口令", "kind": "secret",
+        "secret_type": "password", "generate": "password", "generate_length": 24,
+        "pattern": "^[a-z]{8,}$",
+        "validation_message": "只允许 8 位以上小写字母",
+        "rotation_risk": "low", "help": "演示用口令。",
+    }])
+    bad_pattern = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": ["demo"],
+        "values": {}, "secrets": {"DEMO_PASSWORD": "ABC12345"},
+    })
+    assert bad_pattern.status_code == 422
+    assert "只允许 8 位以上小写字母" in bad_pattern.json()["detail"]
+
+    newline = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": ["demo"],
+        "values": {}, "secrets": {"CHRONICLER_SECRET": "abcdefgh\nINJECTED=1"},
+    })
+    assert newline.status_code == 422
+    assert "换行" in newline.json()["detail"]
+
+
+def test_draft_tracks_revision_and_secret_presence_only(app_client, sandbox):
+    sandbox.component("demo", profiles=["recommended"])
+    first = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "recommended", "selections": [],
+        "values": {"BASE_DOMAIN": "localhost"},
+        "secrets": {"INIT_ADMIN_PASSWORD": "pass-1234", "CHRONICLER_SECRET": "s" * 24},
+    })
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["values"]["BASE_DOMAIN"] == "localhost"
+    assert body["secrets"]["INIT_ADMIN_PASSWORD"] is True  # 只记"有值"，不记值
+    assert "pass-1234" not in first.text
+
+    second = app_client.put("/api/setup/draft", json={
+        "stage": "plan", "profile": "recommended", "selections": [],
+        "values": {"BASE_DOMAIN": "localhost"}, "secrets": {},
+    })
+    assert second.json()["revision"] == body["revision"] + 1
+    assert second.json()["stage"] == "plan"
+    # 第二次没再提交秘密，但同一进程内的暂存仍有效（presence=True）；
+    # 跨进程时会回落到 .env/vault 的实际存在性——这就是层2 的入口条件。
+    assert second.json()["secrets"]["INIT_ADMIN_PASSWORD"] is True
+    assert "pass-1234" not in second.text
+
+
+def test_secret_plaintext_never_reaches_database(app_client, sandbox):
+    from chronicler.app.config import Cfg
+
+    sandbox.component("demo", profiles=["recommended"])
+    app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "recommended", "selections": [],
+        "values": {"BASE_DOMAIN": "localhost"},
+        "secrets": {"INIT_ADMIN_PASSWORD": "super-secret-plaintext",
+                    "CHRONICLER_SECRET": "another-plaintext-secret"},
+    })
+    blob = Cfg.db_path().read_bytes()
+    assert b"super-secret-plaintext" not in blob
+    assert b"another-plaintext-secret" not in blob
+
+
+def test_status_never_exposes_values(app_client, sandbox):
+    app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": [],
+        "values": {"BASE_DOMAIN": "internal.example.org"}, "secrets": {},
+    })
+    body = app_client.get("/api/setup/status").text
+    assert "internal.example.org" not in body
+    assert app_client.get("/api/setup/status").json()["progress"]["stage"] == "config"
+
+
+def test_draft_edit_is_blocked_while_run_in_progress(app_client, sandbox):
+    store.execute("INSERT INTO setup_runs(plan_id,status,started_at) VALUES(1,'running',1)")
+    response = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": [],
+        "values": {"BASE_DOMAIN": "localhost"}, "secrets": {},
+    })
+    assert response.status_code == 409
+    assert "部署正在执行" in response.json()["detail"]
+    store.execute("UPDATE setup_runs SET status='failed' WHERE status='running'")
+
+
+def test_plan_requires_admin_password_and_session_secret(app_client, sandbox, docker_ok):
+    sandbox.component("demo", profiles=["recommended"])
+    app_client.put("/api/setup/draft", json={
+        "stage": "plan", "profile": "recommended", "selections": [],
+        "values": {"BASE_DOMAIN": "localhost"}, "secrets": {},
+    })
+    response = app_client.post("/api/setup/plan")
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "本地恢复管理员密码" in detail
+    assert "Chronicler 会话密钥" in detail
+
+
+def test_plan_requires_component_secret_by_label(app_client, sandbox, docker_ok):
+    sandbox.component("demo", profiles=["recommended"], fields=[{
+        "key": "DEMO_API_TOKEN", "label": "演示令牌", "kind": "secret", "required": True,
+        "secret_type": "api-token", "generate": "token", "generate_length": 24,
+        "rotation_risk": "low", "help": "演示用令牌。",
+    }])
+    app_client.put("/api/setup/draft", json={
+        "stage": "plan", "profile": "recommended", "selections": [],
+        "values": {}, "secrets": {"INIT_ADMIN_PASSWORD": "pass-1234",
+                                  "CHRONICLER_SECRET": "s" * 24},
+    })
+    response = app_client.post("/api/setup/plan")
+    assert response.status_code == 422
+    assert "演示令牌" in response.json()["detail"]
+
+
+def test_plan_is_persisted_and_replayable(app_client, sandbox, docker_ok):
+    sandbox.component("demo", profiles=["recommended"])
+    app_client.put("/api/setup/draft", json={
+        "stage": "plan", "profile": "recommended", "selections": [],
+        "values": {"BASE_DOMAIN": "localhost"},
+        "secrets": {"INIT_ADMIN_PASSWORD": "pass-1234", "CHRONICLER_SECRET": "s" * 24},
+    })
+    planned = app_client.post("/api/setup/plan")
+    assert planned.status_code == 200, planned.text
+    plan = planned.json()
+    assert plan["components"][0]["name"] == "demo"
+    assert plan["actions"][0]["phase"] == "persist"
+    assert plan["actions"][-1]["phase"] == "finalize"
+    again = app_client.get(f"/api/setup/plans/{plan['id']}")
+    assert again.status_code == 200
+    assert again.json()["plan_hash"] == plan["plan_hash"]
+
+
+def test_credentials_export_requires_a_plan_first(app_client, sandbox, docker_ok):
+    app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": [],
+        "values": {}, "secrets": {"INIT_ADMIN_PASSWORD": "pass-1234"},
+    })
+    response = app_client.post("/api/setup/secrets/export")
+    assert response.status_code == 409
+    assert "请先成功生成当前配置的执行计划" in response.json()["detail"]
+
+
+def test_diagnostics_contains_no_config_values(app_client, sandbox):
+    app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "custom", "selections": [],
+        "values": {"BASE_DOMAIN": "secret-domain.example"}, "secrets": {},
+    })
+    body = app_client.get("/api/setup/diagnostics").text
+    assert "secret-domain.example" not in body
+    assert "诊断响应不包含配置值" in body
+
+
+def test_execute_rejects_plan_from_older_draft(app_client, sandbox, docker_ok, no_thread):
+    from chronicler.app.initialization import orchestrator, planner
+
+    sandbox.component("demo", profiles=["recommended"])
+    draft = store.save_draft("plan", "recommended", [], {"BASE_DOMAIN": "localhost"}, {})
+    plan = planner.build("recommended", [], {"BASE_DOMAIN": "localhost"}, draft["revision"])
+    saved = orchestrator.save_plan(plan)
+    store.save_draft("config", "recommended", [], {"BASE_DOMAIN": "changed"}, {})
+    response = app_client.post(f"/api/setup/plans/{saved['id']}/execute")
+    assert response.status_code == 409
+    assert "配置已变化" in response.json()["detail"]
