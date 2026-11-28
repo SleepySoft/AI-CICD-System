@@ -11,3 +11,6 @@ timestamper
 ansicolor
 ws-cleanup
 pipeline-stage-view
+# SSH Build Agents：把 Linux 宿主登记为固定节点，用于需要宿主 docker/端口的构建
+# （docker 容器内 agent 无法把宿主路径 bind mount 给宿主 daemon，e2e 实例也访问不到 127.0.0.1）
+ssh-slaves
