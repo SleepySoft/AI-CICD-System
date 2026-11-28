@@ -16,7 +16,9 @@ jenkins:
 
 unclassified:
   location:
-    url: "http://ci.localhost/"
+    # 必须与访问它的地址一致：Jenkins 用它校验 CLI/REST 请求的 origin，
+    # 不一致会报 "Unexpected request origin" 或 400（宿主 18080 直连时踩过）
+    url: "${JENKINS_URL}"
   timestamper:
     allPipelines: true
   giteaServers:
@@ -45,7 +47,6 @@ credentials:
               id: host240-ssh
               username: "sleepy"
               password: "${HOST240_SSH_PASSWORD}"
-              description: "宿主构建节点 SSH（linux-host）"
 
 # 注意：jobs 不写在 JCasC（job-dsl 脚本出错会让 Jenkins 崩溃循环，2026-08-29 实测）；
 # 任务创建走 scripts/wire-jenkins-job.sh（启动后经 REST 投递 config.xml）
