@@ -1,6 +1,6 @@
 # 文档索引
 
-> 版本：v1.19 · 日期：2026-11-10 · 状态：生效
+> 版本：v1.20 · 日期：2026-12-03 · 状态：生效
 > 定位：docs/ 全部文档的目录与状态总表；写作规范见 `.agents/skills/docs-management/`
 
 ## 文档总表
@@ -93,6 +93,7 @@
 | ADR-0051 已初始化的数据加密密钥禁止直接替换 | adr/0051-protect-persistent-encryption-keys.md | adr | 已接受 |
 | ADR-0052 临时 VM 采用统一能力契约与平台后端 | adr/0052-platform-vm-backends.md | adr | 已接受 |
 | ADR-0053 Chronicler 的两条工作主线与 SKILL 接入 | adr/0053-external-agent-skill-integration.md | adr | 已接受 |
+| ADR-0054 数据根与部署目录强制物理分离 | adr/0054-external-data-root.md | adr | 已接受 |
 | 部署与初始化 | runbooks/deploy.md | runbooks | 生效 |
 | 备份与恢复 | runbooks/backup-restore.md | runbooks | 生效 |
 | 接入新 Agent | runbooks/agent-onboarding.md | runbooks | 生效 |

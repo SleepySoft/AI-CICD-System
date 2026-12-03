@@ -5,13 +5,27 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO_ROOT=$(pwd)
 RUN_USER=$(id -un)
+DEFAULT_DATA_ROOT="$(dirname "$REPO_ROOT")/$(basename "$REPO_ROOT")-data"
+DATA_ROOT=${DATA_ROOT:-$DEFAULT_DATA_ROOT}
+DATA_ROOT=$(realpath -m "$DATA_ROOT")
+if [[ "$DATA_ROOT" == "$REPO_ROOT" || "$DATA_ROOT" == "$REPO_ROOT/"* || "$REPO_ROOT" == "$DATA_ROOT/"* ]]; then
+  echo "DATA_ROOT 必须与部署目录完全分离：$DATA_ROOT（部署目录 $REPO_ROOT）" >&2
+  exit 2
+fi
+DEFAULT_SECRETS_ROOT="$(dirname "$REPO_ROOT")/$(basename "$REPO_ROOT")-secrets"
+SECRETS_ROOT=${CHRONICLER_SECRETS_DIR:-$DEFAULT_SECRETS_ROOT}
+SECRETS_ROOT=$(realpath -m "$SECRETS_ROOT")
+if [[ "$SECRETS_ROOT" == "$REPO_ROOT" || "$SECRETS_ROOT" == "$REPO_ROOT/"* || "$REPO_ROOT" == "$SECRETS_ROOT/"* ]]; then
+  echo "CHRONICLER_SECRETS_DIR 必须与部署目录完全分离：$SECRETS_ROOT（部署目录 $REPO_ROOT）" >&2
+  exit 2
+fi
 IMAGE=noble-server-cloudimg-amd64.img
 IMAGE_URL="https://cloud-images.ubuntu.com/noble/current/$IMAGE"
 SUMS_URL=https://cloud-images.ubuntu.com/noble/current/SHA256SUMS
 VM_ROOT=/var/lib/libvirt/images/chronicler
 BASE_IMAGE="$VM_ROOT/$IMAGE"
 STORAGE_ROOT="$VM_ROOT/runs"
-KEY_ROOT="$REPO_ROOT/data/private/virtual-machines"
+KEY_ROOT="$SECRETS_ROOT/virtual-machines"
 KEY_FILE="$KEY_ROOT/id_ed25519"
 
 sudo apt-get update

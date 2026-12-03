@@ -665,7 +665,7 @@ def _publish(run: dict, report_file) -> dict:
             "size_bytes": dest.stat().st_size, "commit": None}
 
 
-# 注：mkdocs 只经挂载读 data/public/reports（见 compose），supervisor 不写本仓。
+# 注：mkdocs 只经挂载读 ${DATA_ROOT}/public/reports（见 compose），supervisor 不写本仓。
 
 
 def get_run(run_id: int) -> dict:

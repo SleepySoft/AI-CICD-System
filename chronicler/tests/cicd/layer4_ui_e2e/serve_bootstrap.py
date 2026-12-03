@@ -29,8 +29,10 @@ def main():
     for module in (config_store, preflight, vault_sync, crypto):
         if hasattr(module, "PROFILE"):
             module.PROFILE = profile
-    Cfg.DATA = install_root / "data" / "private" / "chronicler"
-    Cfg.PUBLIC = install_root / "data" / "public"
+    Cfg.DATA_ROOT = install_root.parent / f"{install_root.name}-data"
+    Cfg.DATA = Cfg.DATA_ROOT / "private" / "chronicler"
+    Cfg.PUBLIC = Cfg.DATA_ROOT / "public"
+    Cfg.WORKSPACE = Cfg.DATA_ROOT / "workspace"
     Cfg.COMPONENTS_DIR = install_root / "components"
 
     store.ensure_installation()

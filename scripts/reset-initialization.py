@@ -8,11 +8,10 @@ bootstrap 引导。它不会删除 .env、Chronicler 用户/工程、组件容�
 用法（必须在交互终端运行）：
     python scripts/reset-initialization.py
 
-如 CHRONICLER_DATA 指向自定义目录，脚本会遵循该环境变量。
+脚本与 Chronicler 使用同一外置数据路径规则，并拒绝部署目录内的路径。
 """
 from __future__ import annotations
 
-import os
 import secrets
 import sqlite3
 import sys
@@ -20,7 +19,8 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DATA = ROOT / "data" / "private" / "chronicler"
+sys.path.insert(0, str(ROOT))
+from chronicler.app.config import Cfg  # noqa: E402
 INITIALIZATION_TABLES = (
     "setup_events",
     "setup_steps",
@@ -32,8 +32,7 @@ BUSINESS_TABLES = ("users", "projects", "task_runs")
 
 
 def data_dir() -> Path:
-    configured = os.environ.get("CHRONICLER_DATA")
-    return Path(configured).expanduser().resolve() if configured else DEFAULT_DATA.resolve()
+    return Cfg.DATA
 
 
 def table_names(conn: sqlite3.Connection) -> set[str]:

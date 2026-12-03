@@ -14,8 +14,8 @@ services:
       OPENPROJECT_HTTPS: 'false'
       OPENPROJECT_DEFAULT__LANGUAGE: zh-CN
     volumes:
-    - ${DATA_ROOT:-./data}/private/openproject:/var/openproject/assets
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/openproject:/var/openproject/assets
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     healthcheck:
       test: [CMD-SHELL, "curl -fsS http://localhost/health_checks/default || exit 1"]
       interval: 15s

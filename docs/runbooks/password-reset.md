@@ -1,6 +1,6 @@
 # Runbook: Chronicler 账号密码重置
 
-> 版本：v1.0 · 日期：2026-09-27 · 状态：生效
+> 版本：v1.1 · 日期：2026-12-03 · 状态：生效
 > 适用：Chronicler 宿主终端；Web 操作需已登录的 Chronicler admin 与 OIDC 后端
 > 定位：重置已有账号的本地或统一登录密码；不负责组件服务凭据轮换
 > 关联：FR-MGR-017；chronicler/app/password_tui.py、chronicler/app/routers/users.py
@@ -25,7 +25,8 @@ OIDC 模式下，普通用户不能用菜单 3 设置本地密码，应使用菜
 
 不需要先登录 Web。操作者需要能够访问该实例的宿主文件和数据库。
 使用启动 Chronicler 的同一套环境；若服务设置了 `CHRONICLER_DATA`，终端也必须设置为同一路径，
-否则会操作另一个数据库。默认数据库为安装根下 `data/private/chronicler/chronicler.db`。
+否则会操作另一个数据库。默认数据库为安装目录同级的
+`<安装目录名>-data/private/chronicler/chronicler.db`。
 
 1. 在真实的交互终端进入仓库根目录，运行密码菜单。
 

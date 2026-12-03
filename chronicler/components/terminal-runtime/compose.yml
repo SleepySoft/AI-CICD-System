@@ -16,9 +16,9 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       ATR_API_TOKEN: ${ATR_API_TOKEN:?ATR_API_TOKEN is required}
     volumes:
-    - ${DATA_ROOT:-./data}/private/terminal-runtime:/opt/agents
-    - ${DATA_ROOT:-./data}/public:/public
-    - ${DATA_ROOT:-./data}/workspace:/workspace
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/terminal-runtime:/opt/agents
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/workspace:/workspace
     - ${REPO_ROOT:-../../..}/scripts/agents:/opt/agent-install:ro
     healthcheck:
       test:

@@ -167,7 +167,15 @@ def run(draft: dict, require_docker: bool = False, check_ports: bool = False) ->
         checks.append({"name": "Docker Compose", "status": "block" if require_docker else "warn",
                        "message": "找不到 docker 命令；请安装 Docker Desktop 或 Docker Engine + Compose v2"})
 
-    checks.extend((_check_dir("安装目录", PROFILE.install_root), _check_dir("数据目录", Cfg.DATA)))
+    checks.append(_check_dir("安装目录", PROFILE.install_root))
+    try:
+        from .config_store import normalize_data_root
+        requested_root = Path(normalize_data_root(draft.get("values", {}).get("DATA_ROOT", Cfg.DATA_ROOT)))
+        if requested_root != Cfg.DATA_ROOT:
+            raise ValueError("数据根与当前进程不一致；请停止服务、修改外置 DATA_ROOT 后重启")
+        checks.append(_check_dir("外置数据目录", requested_root))
+    except ValueError as exc:
+        checks.append({"name": "外置数据目录", "status": "block", "message": str(exc)})
     entries = catalog.load()
     invalid = [name for name, entry in entries.items() if entry["error"]]
     checks.append({"name": "组件声明", "status": "block" if invalid else "pass",

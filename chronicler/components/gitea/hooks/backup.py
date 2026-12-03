@@ -3,21 +3,24 @@
 用法: backup.py backup --dest <dir> | restore --src <dir> | manifest
 """
 import json
-import subprocess
+import os
 import sys
 import tarfile
 from pathlib import Path
 
 CONTAINER = "aisystem-gitea-1"
-# ADR-0026 迁移前为 data/gitea，迁移后 data/private/gitea——两者都探测
-DATA_CANDIDATES = [Path("data/private/gitea"), Path("data/gitea")]
 
 
-def _data_dir() -> Path | None:
-    for p in DATA_CANDIDATES:
-        if p.is_dir():
-            return p
-    return None
+def _data_dir() -> Path:
+    deployment = Path(__file__).resolve().parents[4]
+    configured = os.environ.get("DATA_ROOT", "").strip()
+    root = Path(configured).expanduser() if configured else deployment.parent / f"{deployment.name}-data"
+    if not root.is_absolute():
+        root = deployment / root
+    root = root.resolve(strict=False)
+    if root == deployment or deployment in root.parents or root in deployment.parents:
+        raise RuntimeError("DATA_ROOT 必须与部署目录完全分离")
+    return root / "private" / "gitea"
 
 
 def manifest():
@@ -27,7 +30,7 @@ def manifest():
 
 def backup(dest: Path):
     src = _data_dir()
-    if not src:
+    if not src.is_dir():
         print(json.dumps({"skipped": True, "reason": "数据目录不存在"}))
         return
     dest.mkdir(parents=True, exist_ok=True)
@@ -43,7 +46,7 @@ def restore(src: Path):
     if not pkg.is_file():
         print(json.dumps({"skipped": True, "reason": "无 gitea-data.tar.gz"}))
         return
-    target = Path("data/gitea")
+    target = _data_dir()
     target.mkdir(parents=True, exist_ok=True)
     with tarfile.open(pkg) as tar:
         tar.extractall(target.parent, filter="data")

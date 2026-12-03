@@ -1,6 +1,6 @@
 # Runbook: 环境部署与初始化
 
-> 版本：v1.5 · 日期：2026-09-27 · 状态：生效
+> 版本：v1.6 · 日期：2026-12-03 · 状态：生效
 > 适用：Windows / WSL2 / Linux，已装 Docker（可选底座）与 Python 3（supervisor）
 > 克隆仓库需 `git clone --recurse-submodules`（ATR 子模块，ADR-0016）
 > 关联：scripts/（up.sh / wire-sso.sh / verify*.sh / build-images.sh）、chronicler/scripts/install-service.sh；机制原理见 ../how/deployment.md；架构依据 ADR-0020/0021/0022/0023
@@ -15,6 +15,10 @@
 ## 一、首次 Web 初始化（推荐）
 
 在仓库根目录执行；首次启动**不需要预先创建 `.env` 或管理员**：
+
+默认数据根为仓库同级的 `AI-CICD-System-data/`。如需自定义，必须在首次启动前通过进程环境或 `.env`
+设置绝对 `DATA_ROOT`；部署目录、其子目录及包含部署目录的祖先路径都会被拒绝。初始化页面只读展示
+启动时确定的数据根，不能在线迁移。
 
 1. 建虚拟环境并安装依赖（WSL/Linux）
    ```bash
@@ -76,7 +80,7 @@ app.localhost 经 Caddy 可达、`DOCKER-SOCK-OK`；各入口可达（域名清�
 | WSL 中 curl 127.0.0.1 被代理拦截（2026-08 实测） | Clash http_proxy | 脚本一律 `curl --noproxy '*'`（权威清单见 AGENTS.md） |
 | Keycloak 健康检查失败（2026-08 实测） | 健康端点在 9000 而非 8080 | 用 `http://localhost:9000/health` |
 | `docker exec` Gitea CLI 报权限错（2026-08 实测） | Gitea CLI 拒绝 root | `docker exec -u git` |
-| gitea 容器停在 Created、autostart 报 `ports are not available ... forbidden by its access permissions`（2026-09-01 实测） | Windows 排除端口区间覆盖 `GITEA_SSH_PORT`（本机 2180-2279 含 2222） | `netsh interface ipv4 show excludedportrange protocol=tcp` 查区间；`.env` 改 `GITEA_SSH_PORT` 到区间外，再在首页工具面板「部署」gitea（手动 compose 须显式 `DATA_ROOT=<仓库根>/data`，见 AGENTS.md 已知环境坑） |
+| gitea 容器停在 Created、autostart 报 `ports are not available ... forbidden by its access permissions`（2026-09-01 实测） | Windows 排除端口区间覆盖 `GITEA_SSH_PORT`（本机 2180-2279 含 2222） | `netsh interface ipv4 show excludedportrange protocol=tcp` 查区间；`.env` 改 `GITEA_SSH_PORT` 到区间外，再在首页工具面板「部署」gitea；手工 Compose 必须显式传外置绝对 `DATA_ROOT` |
 | 空闲约 60s 后容器全停（2026-08 实测） | WSL2 回收 VM | `.wslconfig` 设 `vmIdleTimeout=-1` |
 | app.localhost 经 Caddy 访问 502 | supervisor 未启动或 Caddy 无 host-gateway | 先确认 `curl --noproxy '*' http://127.0.0.1:8600/api/health` 通；检查 compose 中 caddy 的 `extra_hosts` |
 | 已初始化实例启动后进入 repair（2026-09-03） | 初始化关闭记录存在，但仓库根 `.env` 丢失 | 从备份恢复 `.env` 后重启；系统不会自动重开未认证引导入口 |
@@ -107,10 +111,10 @@ MkDocs、Sshwifty、Uptime Kuma 和 Gitea 已运行，Outline 因配置错误退
 ## 回滚
 
 ```bash
-# 底座：保留数据（数据在宿主 ${DATA_ROOT:-./data}/ 下，停止不影响）
+# 底座：保留数据（数据在外置 ${DATA_ROOT}/ 下，停止不影响）
 # 在 Chronicler 首页工具面板停止组件（或 docker stop aisystem-<name>-1）；无根 compose，无 docker compose down
 # supervisor：先停服务（若注册了 systemd 用户服务）
 systemctl --user stop chronicler && systemctl --user disable chronicler
-# 彻底清空（不可恢复，谨慎）：down 后手动删除数据目录与虚拟环境
-rm -rf "${DATA_ROOT:-./data}" chronicler/.venv
+# 彻底清空属于不可恢复运维，不由初始化向导提供；先按 backup-restore.md 留底，
+# 再停服务并人工核对外置 DATA_ROOT，禁止以部署目录或未展开变量作为删除目标。
 ```

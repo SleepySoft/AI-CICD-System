@@ -1,6 +1,6 @@
 # 秘密库与组件密钥对接设计
 
-> 版本：v2.1 · 日期：2026-09-27 · 状态：生效
+> 版本：v2.2 · 日期：2026-12-03 · 状态：生效
 > 定位：秘密库（vault）与组件密钥体系的对接架构；不含 UI 细节
 > 关联：[ADR-0039](../adr/0039-reinit-recover-over-fresh.md)、[ADR-0040](../adr/0040-secret-reexport-and-reset-policy.md)、
 > [ADR-0041](../adr/0041-secret-snapshot-and-master-key.md)、[ADR-0044](../adr/0044-recipient-key-hierarchy.md)、
@@ -124,7 +124,7 @@ vault/恢复链路对 `.env` 永远只读**——`.env` 的唯一写入者是初
 master.key 丢失但 chronicler.db 中仍有秘密 → 秘密库页显示锁定横幅（既有 N 条秘密、当前
 密钥不可解）→ admin 从密码管理器取回 `AGE-SECRET-KEY-...` 粘贴到解锁对话框 → 抽样解密
 验证通过 → 写入 master.key，一切恢复。若 admin 确实没有旧主密钥：页面指引“停止程序，
-手工删除 data/private/chronicler 中 vault 数据与 secrets/ 目录后重启”——程序不代办。
+手工删除 `${DATA_ROOT}/private/chronicler` 中 vault 数据与 secrets/ 目录后重启”——程序不代办。
 
 ### 5.4 主机丢失灾难恢复
 

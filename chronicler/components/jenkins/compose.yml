@@ -19,8 +19,8 @@ services:
     command: bash -c "mkdir -p /var/jenkins_home/.ssh-ro && cp /run/ssh/id_rsa /var/jenkins_home/.ssh-ro/id_rsa && chmod 600 /var/jenkins_home/.ssh-ro/id_rsa && chown -R jenkins:jenkins /var/jenkins_home/.ssh-ro
       && /usr/bin/tini -- /usr/local/bin/jenkins.sh"
     volumes:
-    - ${DATA_ROOT:-./data}/private/jenkins:/var/jenkins_home
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/jenkins:/var/jenkins_home
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     - /var/run/docker.sock:/var/run/docker.sock
     - ${SSH_KEY_PATH:-/root/.ssh/id_rsa}:/run/ssh/id_rsa:ro
     # 没有 caddy 时也能直接访问：宿主端口映射（caddy 反代 ci.localhost 仍可用容器内 8080）

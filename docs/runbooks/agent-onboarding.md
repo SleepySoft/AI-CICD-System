@@ -1,6 +1,6 @@
 # Runbook: 接入一家新 Agent（用户自装 harness 模式）
 
-> 版本：v1.4 · 日期：2026-09-27 · 状态：生效
+> 版本：v1.5 · 日期：2026-12-03 · 状态：生效
 > 适用：supervisor（Chronicler）已在宿主运行（见 deploy.md 第二节），操作者为 admin 角色
 > 关联：chronicler/config/harness.yaml、ADR-0021（用户自装 harness）、ADR-0023（v1 仅 once 会话）、FR-MGR-019
 > 旧的 manager/agents.yaml + scripts/agents/*.sh 安装脚本体系已随 manager/ 删除，本文替代旧流程
@@ -18,11 +18,11 @@
    - npm 系 CLI 自行处理（`npm install -g <cli>` 等）；
    - OAuth/网页登录类：装完人工跑一次交互式登录，凭据落在用户 HOME 下持久生效；
    - API key 类：把密钥写进 `.env`（如 `LLM_API_KEY=...`），**绝不写进 YAML**。
-2. **登记 harness**：两种方式任选，效果等同（页面写操作落 `data/private/chronicler/config/harness.yaml`
+2. **登记 harness**：两种方式任选，效果等同（页面写操作落 `${DATA_ROOT}/private/chronicler/config/harness.yaml`
    覆盖文件，内置文件保持只读）：
    - 配置页：admin 在「配置 → Harness 列表 → + 新增 Harness」填表保存（推荐）；
    - 改文件：在 `chronicler/config/harness.yaml` 的 `harnesses:` 下加一条记录（或直接编辑
-     `data/private/chronicler/config/harness.yaml` 覆盖文件），配置热更新、改文件即生效。
+     `${DATA_ROOT}/private/chronicler/config/harness.yaml` 覆盖文件），配置热更新、改文件即生效。
    字段：
 
    | 字段 | 说明 |
@@ -65,5 +65,5 @@ bash scripts/verify-chronicler.sh   # supervisor 冒烟（含受保护 API 401 �
 
 ## 回滚
 
-配置页删除对应记录即下架（会写入 `data/private/chronicler/config/harness.yaml` 覆盖文件）；
+配置页删除对应记录即下架（会写入 `${DATA_ROOT}/private/chronicler/config/harness.yaml` 覆盖文件）；
 要完整恢复包内置清单，删除该覆盖文件即可；宿主上 CLI 本体与登录凭据由用户自行清理。

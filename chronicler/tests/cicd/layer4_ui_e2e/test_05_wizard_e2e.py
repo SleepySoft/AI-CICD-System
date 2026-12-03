@@ -30,7 +30,7 @@ ENV_EXAMPLE = """\
 TZ=Asia/Shanghai
 BASE_DOMAIN=localhost
 HTTP_PORT=80
-DATA_ROOT=./data
+DATA_ROOT=
 """
 
 CHROME_CANDIDATES = [

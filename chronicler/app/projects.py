@@ -250,7 +250,7 @@ def current_branch(pid: int) -> str:
 
 
 def shadow_dir(pid: int) -> Path:
-    """项目影子库目录（FR-MGR-013/ADR-0028）：data/public/shadow/<工程名>-shadow（交换区，容器可读）"""
+    """项目影子库目录（FR-MGR-013/ADR-0028）：${DATA_ROOT}/public/shadow/<工程名>-shadow。"""
     p = get_project(pid)
     return Cfg.PUBLIC / "shadow" / f"{p['name']}-shadow"
 

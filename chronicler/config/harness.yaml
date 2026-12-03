@@ -1,6 +1,6 @@
 # Agent harness 注册表（ADR-0021：用户自装 harness，supervisor 只登记命令模板）
 # 新增一家 agent = 此处一条记录（或配置页「新增 Harness」，admin 操作会写入
-# data/private/chronicler/config/harness.yaml 覆盖文件）；安装/登录由用户在其宿主自行完成。
+# ${DATA_ROOT}/private/chronicler/config/harness.yaml 覆盖文件）；安装/登录由用户在其宿主自行完成。
 #
 # 字段：
 #   name              唯一标识（英数连字符）

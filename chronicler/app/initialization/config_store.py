@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 from ..runtime import PROFILE
+from ..data_paths import configured_data_root
 from ..auditing import record, operation
 
 _secrets: dict[str, str] = {}
@@ -17,6 +18,11 @@ GLOBAL_KEYS = {"TZ", "BASE_DOMAIN", "DATA_ROOT", "CHRONICLER_SECRET",
                "CHRONICLER_AUTH_BACKEND", "CHRONICLER_OIDC_SECRET"}
 GLOBAL_SECRET_KEYS = {"CHRONICLER_SECRET"}
 GLOBAL_VALUE_KEYS = GLOBAL_KEYS - GLOBAL_SECRET_KEYS - {"CHRONICLER_OIDC_SECRET"}
+
+
+def normalize_data_root(value: object) -> str:
+    """规范化 DATA_ROOT 并拒绝部署目录内或包含部署目录的路径。"""
+    return str(configured_data_root(PROFILE.install_root, str(value or "")))
 
 
 def set_secrets(values: dict[str, str]):
@@ -127,7 +133,10 @@ def load_environment(components: dict):
         if clean and not clean.startswith("#") and "=" in clean:
             key, _, value = clean.partition("=")
             if key.strip() in allowed:
-                os.environ[key.strip()] = _resolve_ref(value.strip())
+                resolved = _resolve_ref(value.strip())
+                if key.strip() == "DATA_ROOT":
+                    resolved = normalize_data_root(resolved)
+                os.environ[key.strip()] = resolved
                 from ..vault.sync import secret_field_map
                 if key.strip() in secret_field_map(components) and not value.strip().startswith("VAULT:"):
                     record("runtime.secret_load", key.strip(), source="env-file",
@@ -153,6 +162,8 @@ def persist(values: dict, components: dict) -> Path:
     lines, indexes = _parse(source)
     previous_values = {key: lines[index].partition("=")[2].strip() for key, index in indexes.items()}
     updates = {k: str(v) for k, v in values.items() if k in allowed_keys(components) and v is not None}
+    if "DATA_ROOT" in updates:
+        updates["DATA_ROOT"] = normalize_data_root(updates["DATA_ROOT"])
     updates.update({k: v for k, v in _secrets.items()
                     if k in allowed_keys(components) and not k.startswith("INIT_ADMIN_")})
     invalid = [key for key, value in updates.items() if any(char in value for char in ("\r", "\n", "\0"))]

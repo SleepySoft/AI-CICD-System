@@ -1,7 +1,7 @@
 # Runbook: 手动启动与调试 Chronicler
 
-> 版本：v1.6 · 日期：2026-09-28 · 状态：生效
-> 适用：本机（Windows Docker Desktop 或 WSL）开发/调试 supervisor 与底座
+> 版本：v1.7 · 日期：2026-12-03 · 状态：生效
+> 适用：原生 Linux、Windows Docker Desktop 或 WSL 开发/调试 supervisor 与底座
 > 关联：chronicler/（主入口 chronicler/__main__.py）、scripts/up.sh、ADR-0020/0023
 
 ## 目的
@@ -47,12 +47,12 @@ bash scripts/verify-chronicler.sh    # WSL；Windows 用浏览器访问 http://1
 | 断点调试 | supervisor 是普通本地进程（ADR-0020 的红利）：PyCharm/VS Code 直接调试 `chronicler/__main__.py`（已内置包上下文垫片，脚本模式也能跑）；更规范的做法是运行配置选 **Module name: `chronicler`**（等价 `python -m chronicler`） |
 | 热重载 | `uvicorn chronicler.app.main:app --reload --port 8600`（改 Python 即重启） |
 | 前端 | 改 `chronicler/app/static/*` 后**刷新浏览器即可**，无需重启 |
-| 配置 | `chronicler/config/harness.yaml`、`chronicler/config/settings.yaml` 与组件 `plugin.yaml` 改文件即热生效；`data/private/chronicler/config/` 同名文件覆盖内置；页面「配置」可改全局默认 harness 与增删改 harness（admin，同样落 DATA 覆盖） |
+| 配置 | `chronicler/config/harness.yaml`、`chronicler/config/settings.yaml` 与组件 `plugin.yaml` 改文件即热生效；`${DATA_ROOT}/private/chronicler/config/` 同名文件覆盖内置；页面「配置」可改全局默认 harness 与增删改 harness（admin，同样落 DATA 覆盖） |
 | 服务日志 | 前台终端直接看；systemd 常驻用 `journalctl --user -u chronicler` |
-| Run 日志 | `data/private/chronicler/runs/<run_id>/run.log`（或页面「任务」→ 日志） |
-| Run 提示词 | `data/private/chronicler/runs/<run_id>/prompt.md`（或页面「任务」→ 提示词；渲染后全文同时落库 task_runs.prompt_text） |
+| Run 日志 | `${DATA_ROOT}/private/chronicler/runs/<run_id>/run.log`（或页面「任务」→ 日志） |
+| Run 提示词 | `${DATA_ROOT}/private/chronicler/runs/<run_id>/prompt.md`（或页面「任务」→ 提示词；渲染后全文同时落库 task_runs.prompt_text） |
 | 容器日志 | 首页组件卡片「日志」按钮，或 `docker logs aisystem-<name>-1` |
-| 数据库 | `data/private/chronicler/chronicler.db`（SQLite，可用 `sqlite3` 或 DBeaver 直查） |
+| 数据库 | `${DATA_ROOT}/private/chronicler/chronicler.db`（SQLite，可用 `sqlite3` 或 DBeaver 直查） |
 
 ## 重置损坏的工程克隆
 
@@ -92,13 +92,13 @@ bash scripts/verify-chronicler.sh    # WSL；Windows 用浏览器访问 http://1
 新版准备流程会验证 Shadow 是独立 Git 仓库，并对工作区干净、同时缺少 `SKILL.md` 和状态文件的历史仓库补齐治理文件、提交迁移。已有文件和历史保持不变，基线保持空值，状态为 `initializing`，首次任务从当前源码事实建立认知。如果治理文件仅部分缺失，或工作区有未提交改动，准备流程会停止并报告原因；应先检查并恢复对应版本的资源，不要删除目录或虚构基线。
 
 ```powershell
-git -C data/public/shadow/ai-cicd-system-shadow status --short
-Get-Content -Encoding UTF8 data/public/shadow/ai-cicd-system-shadow/.cognitive-state.yaml
+git -C "$env:DATA_ROOT/public/shadow/ai-cicd-system-shadow" status --short
+Get-Content -Encoding UTF8 "$env:DATA_ROOT/public/shadow/ai-cicd-system-shadow/.cognitive-state.yaml"
 ```
 
 内置 Codex harness 在 Shadow 工作目录使用 `workspace-write`，额外可写根目录清空，源码作为只读输入；源码同步由 supervisor 执行。认知维护成功还要求状态中的提交等于本次目标提交，`maintenance.last_run` 指向本次运行记录，记录的 `run_id`、`status: success` 和目标提交一致。只有停止摘要时保留报告，但运行标记失败。
 
-2026-09-27 修复工程 2 的历史 Shadow：原有 68 个文件内容不变，迁移提交 `e8b648a` 已推送；Run 27 因未完成维护修正为失败，原报告保留。操作前元数据备份在 `data/private/chronicler/repair-backups/20260927-151227/metadata.json`，变更写入审计。回滚治理迁移前应检查独立 Shadow 仓库并评审对应提交，不能删除整个目录。
+2026-09-27 修复工程 2 的历史 Shadow：原有 68 个文件内容不变，迁移提交 `e8b648a` 已推送；Run 27 因未完成维护修正为失败，原报告保留。操作前元数据备份在 `${DATA_ROOT}/private/chronicler/repair-backups/20260927-151227/metadata.json`，变更写入审计。回滚治理迁移前应检查独立 Shadow 仓库并评审对应提交，不能删除整个目录。
 
 ## 任务日志和工程说明乱码
 
@@ -149,4 +149,4 @@ chronicler/.venv-win/Scripts/python.exe -m chronicler check --json
 ## 回滚（如适用）
 
 调试出问题想回到干净状态：底座组件在首页工具面板重启（或 `docker restart aisystem-<name>-1`）；
-supervisor 直接 Ctrl+C 重启进程即可，数据都在 `data/private/chronicler/` 不受影响。
+supervisor 直接 Ctrl+C 重启进程即可，数据都在外置 `${DATA_ROOT}/private/chronicler/` 不受影响。

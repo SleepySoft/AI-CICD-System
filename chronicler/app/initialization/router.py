@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..config import Cfg
 from . import catalog, config_store, orchestrator, planner, preflight as preflight_checks, security, store
 from .lifecycle import public_status
 
@@ -64,6 +65,7 @@ async def preflight(user=Depends(security.require_setup_session)):
 @router.get("/draft")
 async def draft(user=Depends(security.require_setup_session)):
     result = store.get_draft()
+    result["values"].setdefault("DATA_ROOT", str(Cfg.DATA_ROOT))
     result["secrets"] = config_store.configured_presence(catalog.load())
     return result
 
@@ -74,11 +76,18 @@ async def save_draft(body: DraftBody, user=Depends(security.require_setup_sessio
         raise HTTPException(status_code=409, detail="部署正在执行，不能修改已确认配置；请先取消运行")
     try:
         entries = catalog.load()
+        values = dict(body.values)
+        requested_root = config_store.normalize_data_root(values.get("DATA_ROOT", Cfg.DATA_ROOT))
+        if Path(requested_root) != Cfg.DATA_ROOT:
+            raise ValueError(
+                "运行期间不能切换数据根；请停止 Chronicler，先在进程环境或 .env 设置外置 DATA_ROOT 后重启"
+            )
+        values["DATA_ROOT"] = requested_root
         allowed_values = config_store.GLOBAL_VALUE_KEYS | {
             field["key"] for entry in entries.values()
             for field in entry.get("component", {}).get("fields", []) if field.get("kind") != "secret"
         }
-        unknown_values = set(body.values) - allowed_values
+        unknown_values = set(values) - allowed_values
         if unknown_values:
             raise ValueError("未知或必须作为秘密提交的配置键：" + "、".join(sorted(unknown_values)))
         allowed = {"INIT_ADMIN_USERNAME", "INIT_ADMIN_PASSWORD"} | config_store.GLOBAL_SECRET_KEYS | {
@@ -102,11 +111,11 @@ async def save_draft(body: DraftBody, user=Depends(security.require_setup_sessio
         for key, value in body.secrets.items():
             if value:
                 record("setup.secret.stage", key, actor=user["username"], source="setup-input")
-        for key in body.values:
+        for key in values:
             record("setup.config.stage", key, actor=user["username"], source="setup-input")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    return store.save_draft(body.stage, body.profile, body.selections, body.values,
+    return store.save_draft(body.stage, body.profile, body.selections, values,
                             config_store.configured_presence(entries))
 
 

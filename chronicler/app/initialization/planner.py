@@ -4,7 +4,7 @@ import heapq
 import json
 import re
 
-from . import catalog
+from . import catalog, config_store
 
 
 class PlanError(ValueError):
@@ -57,6 +57,8 @@ def _toposort(selected: set, entries: dict) -> list[str]:
 
 def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
           secret_presence: dict | None = None) -> dict:
+    values = dict(values)
+    values["DATA_ROOT"] = config_store.normalize_data_root(values.get("DATA_ROOT", ""))
     entries = catalog.load()
     selected, reasons = _selected(profile, explicit, entries)
     current = catalog.current_platform()

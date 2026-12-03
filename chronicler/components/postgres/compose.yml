@@ -9,8 +9,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-aisys}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
-    - ${DATA_ROOT:-./data}/private/postgres:/var/lib/postgresql/data
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/postgres:/var/lib/postgresql/data
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     - ${COMPONENTS_ROOT:-..}/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:

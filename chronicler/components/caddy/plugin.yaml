@@ -9,4 +9,4 @@ autostart: true
 critical: true
 driver: docker
 data:
-  private: false
+  private: true

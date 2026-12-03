@@ -1,6 +1,6 @@
 # 部署与交付机制
 
-> 版本：v1.4 · 日期：2026-11-12 · 状态：生效
+> 版本：v1.5 · 日期：2026-12-03 · 状态：生效
 > 定位：环境的交付形态与部署机制（WHY/WHAT 摘要见 ../why/vision.md、../what/environment.md）；操作步骤见 ../runbooks/deploy.md
 > 关联需求：FR-ENV-006、FR-ENV-007、NFR-003、NFR-004、NFR-006
 
@@ -29,11 +29,16 @@
 
 WSL/VM 封装**复用同一组件定义**，不允许出现独立配置副本（NFR-006）。
 
+部署目录只包含程序、声明和 `.env`；所有运行数据统一位于外置 `DATA_ROOT`。未配置时默认取部署目录
+同级的 `<部署目录名>-data`，任何等于、位于或包含部署目录的路径都在启动、初始化保存和计划阶段被拒绝。
+Chronicler 私有数据、public、workspace、备份及组件 bind mount 均从该根派生；VM 私钥使用独立外置
+`<部署目录名>-secrets`，不落 data（ADR-0054）。
+
 ### 2.2 启动与接线机制
 
 1. 前置：仓库根 `.env` 存在（`cp .env.example .env` 并编辑所有 `*_change_me`）；主入口 serve 会校验，缺失即提示并退出（ADR-0029）。
 2. 启动 supervisor（唯一入口）：`python -m chronicler serve`（或 systemd 用户服务，install-service.sh）；启动钩子按 `plugin.yaml` 的 `autostart` 标记拉起组件（FR-MGR-022），dockerd 未就绪时每 20s 重试至多 10 分钟。
-3. 组件拉起：容器存在→`start`；不存在→组件 `hooks/deploy.py`（若提供）否则 `docker compose -p aisystem --env-file <仓库根>/.env -f <组件 compose.yml> up -d`（ADR-0027）；Keycloak 健康端点在 **9000** 端口。
+3. 组件拉起：容器存在→`start`；不存在→组件 `hooks/deploy.py`（若提供）否则由 Chronicler 注入已校验的绝对 `DATA_ROOT` 后执行 Compose（ADR-0027/0054）；缺少数据根时 Compose 直接失败。Keycloak 健康端点在 **9000** 端口。
 4. 接线脚本完成运行时注册：`wire-sso.sh`（Gitea↔Keycloak + Gitea 管理员）、`wire-chronicler.sh`（可选 OIDC 后端）。
 5. 验证脚本冒烟：`verify.sh`（环境）、`verify-chronicler.sh`（supervisor）、`check-kc.sh`（Keycloak）。
 

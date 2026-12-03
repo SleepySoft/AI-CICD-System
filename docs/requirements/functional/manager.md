@@ -1,6 +1,6 @@
 # 功能需求：Manager 管理服务（MGR）
 
-> 版本：v1.10 · 日期：2026-09-27 · 状态：生效
+> 版本：v1.11 · 日期：2026-12-03 · 状态：生效
 > 定位：Manager（supervisor/Chronicler，ADR-0020/0022）的功能需求；规格（数据模型/API/权限）见 `../../what/manager.md`，机制见 `../../how/manager-architecture.md`
 
 ### FR-MGR-001 工具总览面板
@@ -65,7 +65,7 @@
 
 ### FR-MGR-013 项目影子库（project_shadow）
 - 状态: 生效 | 上层: BR-007 | 优先级: P1
-- 描述: 每个受管项目一个 shadow git 仓（`data/public/shadow/<工程名>-shadow`，ADR-0028）：承载分析报告（reports/）与蒸馏卡片（know-how/）等全部持久产物，统一 git 提交并推送远端（默认 Gitea 自动建仓，可指定任意 git 远端）；内容本体在 git，Chronicler 仅存索引（NFR-009）。
+- 描述: 每个受管项目一个 shadow git 仓（`${DATA_ROOT}/public/shadow/<工程名>-shadow`，ADR-0028/0054）：承载分析报告（reports/）与蒸馏卡片（know-how/）等全部持久产物，统一 git 提交并推送远端（默认 Gitea 自动建仓，可指定任意 git 远端）；内容本体在 git，Chronicler 仅存索引（NFR-009）。
 - 验收: Run 的 artifacts 含 shadow 提交 SHA 与推送状态；Gitea 仓可见对应提交；未配置远端时纯本地仓也成立。新仓初始化治理模板；未采用治理契约的干净旧仓以增补迁移保留既有内容和历史，初始基线为空；部分治理资源损坏、工作区有未提交修改或 git 解析到父仓时拒绝自动初始化。
 
 ### FR-MGR-014 全局资产库

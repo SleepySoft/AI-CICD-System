@@ -9,8 +9,8 @@ services:
     - --appendonly
     - 'yes'
     volumes:
-    - ${DATA_ROOT:-./data}/private/redis:/data
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/redis:/data
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     healthcheck:
       test:
       - CMD

@@ -1,6 +1,6 @@
 # 环境规格（组件服务与域名契约）
 
-> 版本：v1.3 · 日期：2026-11-12 · 状态：生效
+> 版本：v1.4 · 日期：2026-12-03 · 状态：生效
 > 定位：环境对外可见的规格与契约——服务清单、域名、启停契约、资源分档；内部机制见 ../how/deployment.md
 > 关联需求：FR-ENV-001 ~ FR-ENV-007、NFR-003、NFR-006、NFR-008、NFR-009
 
@@ -51,7 +51,7 @@ Keycloak 预置 realm：组 `dev` / `boss`；token 的 `groups` claim 为各系�
 
 ### 2.5 数据持久化契约（NFR-008、NFR-009）
 
-- **显式落宿主 + public/private/workspace 三层**（ADR-0012/0026）：所有持久化数据 bind mount 到 `${DATA_ROOT:-./data}/`——`public/` 为组件交换区（挂所有容器 `/public`，谁建谁拥有、读人随意写人禁止），`private/<组件名>/` 仅挂载声明它的组件（API 型组件默认 private，文件型产物用 public），`workspace/` 为工作区（工程克隆等可由 git 重建的内容，不进备份）；机密永不落 data。升级 = 只重建容器，数据目录不动。
+- **部署与数据物理分离 + public/private/workspace 三层**（ADR-0012/0026/0054）：默认数据根是部署目录同级的 `<部署目录名>-data`，配置值不得等于、位于或包含部署目录；`public/` 为组件交换区，`private/<组件名>/` 仅挂载声明者，`workspace/` 存可由 git 重建的工作区。组件业务数据只用显式 bind mount，Compose 不提供仓库内 `./data` 兜底；升级只重建程序与容器，不动数据根。
 - **Git 为事实源**（ADR-0013）：可文本化数据（配置、文档、需求、Prompt、报告、知识、任务元数据）以 Git 仓库为事实源；DB（Postgres 各库）与二进制数据（向量索引、镜像、构建产物）仅作可重建/可导出的运行时层。
 - **备份**（ADR-0015/0027）：`python -m chronicler backup` 组件化编排（组件 `hooks/backup.py` 声明自身覆盖范围），操作见 ../runbooks/backup-restore.md。
 

@@ -1,6 +1,6 @@
 # 构建与安装 sealed Chronicler
 
-> 版本：v1.0 · 日期：2026-09-02 · 状态：生效
+> 版本：v1.1 · 日期：2026-12-03 · 状态：生效
 > 定位：在目标原生平台构建、验证并安装 sealed Chronicler；不负责打包组件或代码签名服务配置
 > 关联需求：FR-MGR-029、FR-MGR-030；决策：../adr/0036-sealed-runtime-prompt-catalog.md
 
@@ -37,7 +37,7 @@ bash scripts/build-chronicler.sh 1.0.0 dist
 2. 确认 `resources/prompts.bundle` 存在，发行目录无 Prompt YAML、Python 源码和 `_sealed_profile.py`。
 3. 在不提供源码仓的临时目录复制 `.env.example` 为 `.env`，运行 `chronicler.exe serve`（Windows）或 `./chronicler serve`（Linux/macOS）。
 4. 访问 `/api/health`，预期 `ok=true`；登录后 Prompt 页内置项只显示元数据，Run 的提示词视图只显示 name/version/hash。
-5. 运行一次 stdin harness 和一次文件 harness；完成后 `data/private/chronicler/runs/<id>/` 不应保留 `prompt.md`。
+5. 运行一次 stdin harness 和一次文件 harness；完成后 `${DATA_ROOT}/private/chronicler/runs/<id>/` 不应保留 `prompt.md`。
 
 构建报告位于 `build/chronicler/compilation-report-<platform>.xml`，依赖缺失时先查该文件。
 构建器使用单 C 编译任务，优先保证 Windows/MSVC 与受限 CI 环境稳定性；首次构建耗时较长，后续由 Nuitka 编译缓存加速。
@@ -75,8 +75,8 @@ bash scripts/install-chronicler.sh <release> /opt/chronicler /opt/chronicler-com
 ## 回滚
 
 1. 停止新版本服务。
-2. 保留安装根 `data/` 和 `.env`。
-3. 将上一版本发行目录重新安装到新的安装目录，挂接原 `data/` 路径后启动。
+2. 保留外置 `DATA_ROOT` 和安装目录中的 `.env`。
+3. 将上一版本发行目录重新安装到新的安装目录，配置原外置 `DATA_ROOT` 后启动。
 4. 若 SQLite 已发生不向后兼容迁移，使用升级前备份恢复；当前 additive 迁移可直接由旧版本忽略新增列。
 
 ## 已知限制

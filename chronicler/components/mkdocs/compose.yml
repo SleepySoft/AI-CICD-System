@@ -14,7 +14,7 @@ services:
     - pip install -q --disable-pip-version-check mkdocs-awesome-pages-plugin >/dev/null 2>&1; exec mkdocs serve --dev-addr=0.0.0.0:8000
     volumes:
     - ${COMPONENTS_ROOT:-..}/mkdocs:/docs
-    - ${DATA_ROOT:-./data}/public/shadow:/docs/docs/shadow
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public/shadow:/docs/docs/shadow
 networks:
   default:
     name: aisystem

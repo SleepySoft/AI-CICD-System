@@ -38,7 +38,7 @@ ENV_EXAMPLE = """\
 TZ=Asia/Shanghai
 BASE_DOMAIN=localhost
 HTTP_PORT=80
-DATA_ROOT=./data
+DATA_ROOT=
 # ---------- PostgreSQL ----------
 POSTGRES_USER=aisys
 POSTGRES_PASSWORD=aisys_pg_change_me
@@ -57,9 +57,11 @@ class Sandbox:
         self.root = root
         self.install_root = root / "install"
         self.components = root / "components"
-        self.data = root / "data-private"
-        self.public = root / "data-public"
-        for path in (self.install_root, self.components, self.data, self.public):
+        self.data_root = root / "install-data"
+        self.data = self.data_root / "private" / "chronicler"
+        self.public = self.data_root / "public"
+        self.workspace = self.data_root / "workspace"
+        for path in (self.install_root, self.components, self.data, self.public, self.workspace):
             path.mkdir(parents=True, exist_ok=True)
         (self.install_root / ".env.example").write_text(ENV_EXAMPLE, encoding="utf-8")
 
@@ -113,7 +115,9 @@ def sandbox(tmp_path, monkeypatch):
         if hasattr(module, "PROFILE"):
             monkeypatch.setattr(module, "PROFILE", profile)
     monkeypatch.setattr(Cfg, "DATA", box.data)
+    monkeypatch.setattr(Cfg, "DATA_ROOT", box.data_root)
     monkeypatch.setattr(Cfg, "PUBLIC", box.public)
+    monkeypatch.setattr(Cfg, "WORKSPACE", box.workspace)
     monkeypatch.setattr(Cfg, "COMPONENTS_DIR", box.components)
 
     before = dict(os.environ)

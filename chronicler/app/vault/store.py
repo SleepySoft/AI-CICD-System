@@ -1,6 +1,6 @@
 """秘密库存储层：元数据透明，值只存 age 密文（FR-INIT-014/015）。
 
-密文存于 chronicler.db（data/private/chronicler/）——落盘的是密文而非明文，
+密文存于 chronicler.db（${DATA_ROOT}/private/chronicler/）——落盘的是密文而非明文，
 与"机密（明文）永不落 data"约束一致；主密钥在 data/ 之外的 secrets/master.key。
 
 锁定语义（docs/how/secrets-vault.md §3.5）：库中已有秘密而主密钥缺失或不匹配时，

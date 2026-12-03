@@ -20,10 +20,12 @@ class SecretDeploymentTest(unittest.TestCase):
                 '    volumes: ["${DATA_ROOT}/private:/data"]\n', encoding="utf-8")
             client = Mock()
             client.info.return_value = {}
+            data_root = root.parent / f"{root.name}-data"
             with patch.dict(os.environ, {"DATA_KEY": "stale-data-key", "OLD_PASSWORD": "stale-password",
                                          "DEFAULT_KEY": "stale-default", "ESCAPED": "preserved",
                                          "DATA_ROOT": "wrong/path"}), \
                  patch.object(tools, "PROFILE", SimpleNamespace(install_root=root)), \
+                 patch.object(tools.Cfg, "DATA_ROOT", data_root), \
                  patch.object(tools, "_render_env_if_masked", return_value="fresh-env"), \
                  patch.object(tools, "_client", return_value=client), \
                  patch.object(tools, "record") as audit_record, \
@@ -34,7 +36,7 @@ class SecretDeploymentTest(unittest.TestCase):
             self.assertNotIn("OLD_PASSWORD", env)
             self.assertNotIn("DEFAULT_KEY", env)
             self.assertEqual(env["ESCAPED"], "preserved")
-            self.assertEqual(env["DATA_ROOT"], str(root / "data"))
+            self.assertEqual(env["DATA_ROOT"], str(data_root))
             self.assertEqual(args[args.index("--env-file") + 1], "fresh-env")
             self.assertEqual(rendered, "fresh-env")
 

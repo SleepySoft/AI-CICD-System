@@ -9,8 +9,8 @@ services:
     environment:
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-    - ${DATA_ROOT:-./data}/private/ollama:/root/.ollama
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/ollama:/root/.ollama
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
 networks:
   default:
     name: aisystem

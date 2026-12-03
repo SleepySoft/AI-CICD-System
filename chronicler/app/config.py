@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .runtime import PROFILE
+from .data_paths import configured_data_root, validate_external_path
 
 PKG_ROOT = Path(__file__).resolve().parent.parent  # 仅源码模块定位；发行资源走 PROFILE
 ENV_SOURCES = {key: "process-env" for key in os.environ}
@@ -42,10 +43,18 @@ class Cfg:
     PORT = int(os.environ.get("CHRONICLER_PORT", "8600"))
 
     # 数据根（NFR-008 + ADR-0026 二分 + 工作空间层）：
+    # 默认固定为安装目录同级 `<安装目录名>-data`；任何配置路径都必须与安装目录完全不重叠。
     # private 存 db/runs；public 存 reports；workspace 存工程克隆（可由 git 重建，不进备份）
-    DATA = Path(os.environ.get("CHRONICLER_DATA", PROFILE.install_root / "data" / "private" / "chronicler"))
-    PUBLIC = Path(os.environ.get("CHRONICLER_PUBLIC", PROFILE.install_root / "data" / "public"))
-    WORKSPACE = Path(os.environ.get("CHRONICLER_WORKSPACE", PROFILE.install_root / "data" / "workspace"))
+    DATA_ROOT = configured_data_root(PROFILE.install_root)
+    DATA = validate_external_path(
+        os.environ.get("CHRONICLER_DATA", DATA_ROOT / "private" / "chronicler"),
+        install_root=PROFILE.install_root, label="CHRONICLER_DATA")
+    PUBLIC = validate_external_path(
+        os.environ.get("CHRONICLER_PUBLIC", DATA_ROOT / "public"),
+        install_root=PROFILE.install_root, label="CHRONICLER_PUBLIC")
+    WORKSPACE = validate_external_path(
+        os.environ.get("CHRONICLER_WORKSPACE", DATA_ROOT / "workspace"),
+        install_root=PROFILE.install_root, label="CHRONICLER_WORKSPACE")
 
     # 会话
     SESSION_SECRET = os.environ.get("CHRONICLER_SECRET", "chronicler-secret-change-me")

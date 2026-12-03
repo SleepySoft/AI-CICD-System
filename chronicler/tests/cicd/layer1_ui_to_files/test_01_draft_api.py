@@ -63,6 +63,25 @@ def test_unknown_value_key_is_rejected(app_client, sandbox):
     assert "NOT_A_DECLARED_KEY" in response.json()["detail"]
 
 
+def test_data_root_cannot_overlap_or_switch_during_setup(app_client, sandbox):
+    inside = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "chronicler-only", "selections": [],
+        "values": {"DATA_ROOT": str(sandbox.install_root / "data")}, "secrets": {},
+    })
+    assert inside.status_code == 422
+    assert "部署目录之外" in inside.json()["detail"]
+
+    switched = app_client.put("/api/setup/draft", json={
+        "stage": "config", "profile": "chronicler-only", "selections": [],
+        "values": {"DATA_ROOT": str(sandbox.root / "another-data")}, "secrets": {},
+    })
+    assert switched.status_code == 422
+    assert "运行期间不能切换数据根" in switched.json()["detail"]
+
+    draft = app_client.get("/api/setup/draft").json()
+    assert draft["values"]["DATA_ROOT"] == str(sandbox.data_root)
+
+
 def test_secret_declared_field_cannot_be_submitted_as_value(app_client, sandbox):
     sandbox.component("demo", fields=[{
         "key": "DEMO_API_TOKEN", "label": "演示令牌", "kind": "secret",

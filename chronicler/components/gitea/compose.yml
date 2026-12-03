@@ -26,8 +26,8 @@ services:
       GITEA__security__INSTALL_LOCK: 'true'
       GITEA__packages__ENABLED: 'true'
     volumes:
-    - ${DATA_ROOT:-./data}/private/gitea:/data
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/gitea:/data
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     ports:
     - ${GITEA_SSH_PORT:-22222}:22
     healthcheck:

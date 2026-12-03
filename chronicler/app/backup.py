@@ -16,8 +16,8 @@ from .runtime import PROFILE, component_python
 from .tools import load_tools
 
 REPO_ROOT = PROFILE.install_root
-BACKUPS_DIR = REPO_ROOT / "data" / "backups"
-DATA_ROOT = REPO_ROOT / "data"
+BACKUPS_DIR = Cfg.DATA_ROOT / "backups"
+DATA_ROOT = Cfg.DATA_ROOT
 
 
 def _hook_path(tool: dict) -> Path | None:

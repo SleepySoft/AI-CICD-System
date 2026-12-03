@@ -25,7 +25,7 @@
 | FR-IMG-005 | 浏览器自动化镜像 | how/images-toolchain.md | images/browsers/ | scripts/build-images.sh |
 | FR-INIT-001 | 首次启动进入受限引导 | what/initialization.md §生命周期与可见性 | chronicler/app/main.py + initialization/lifecycle.py + security.py | chronicler/tests/test_initialization.py（受限 API、引导码） |
 | FR-INIT-002 | 分步向导与状态恢复 | what/initialization.md §八阶段用户流程 | chronicler/app/initialization/static/ + store.py | chronicler/tests/test_initialization.py（草稿持久化）；人工刷新续接 |
-| FR-INIT-003 | 环境预检 | what/initialization.md §八阶段用户流程 | chronicler/app/initialization/preflight.py | 人工：Docker/Compose/目录/排除端口故障注入 |
+| FR-INIT-003 | 环境预检 | what/initialization.md §八阶段用户流程；ADR-0054 | chronicler/app/data_paths.py + initialization/preflight.py、router.py、planner.py | `test_data_paths.py` + CICD 层1（目录重叠/运行期切换拒绝）；人工：Docker/端口故障注入 |
 | FR-INIT-004 | 部署方案与依赖解析 | what/initialization.md §部署方案契约 | chronicler/app/initialization/planner.py + static/setup.js | chronicler/tests/test_initialization.py（依赖闭包/仅依赖组件/环/稳定摘要） |
 | FR-INIT-005 | 配置收集与秘密保护 | what/initialization.md §组件 setup.yaml 契约、§计划与运行模型、§安全与错误呈现 | chronicler/app/initialization/catalog.py + config_store.py + router.py + static/setup.js | chronicler/tests/test_initialization.py（秘密元数据、一次性导出/口令不入下载文件、不回显、换行注入、DB 扫描） |
 | FR-INIT-006 | 可审阅执行计划 | what/initialization.md §计划与运行模型 | chronicler/app/initialization/planner.py + orchestrator.py | chronicler/tests/test_initialization.py（输入摘要、陈旧计划拒绝） |
@@ -98,6 +98,6 @@
 | NFR-005 | 构建可复现 | images/*/Dockerfile 版本锁定 | 重建比对 digest |
 | NFR-006 | 三形态同源 | scripts/build-images.sh + 封装脚本；supervisor 独立交付（ADR-0020，待实现） | 人工：封装脚本复用 compose |
 | NFR-007 | Agent 成本可控 | chronicler harness 注册表 + chronicler/components/ollama/ | 人工：切换本地模型跑任务 |
-| NFR-008 | 数据显式持久化 | 各组件 compose.yml bind mounts（${DATA_ROOT:-./data}，public/private/workspace 三分 ADR-0026）；组件化备份编排 chronicler/app/backup.py + 组件 hooks（ADR-0027），scripts/backup.sh 为薄壳 | `python -m chronicler backup` 产出含 manifest 的备份包 |
-| NFR-009 | 系统数据 Git 化 | docs/、shadow 仓（data/public/shadow/，ADR-0028）、chronicler/components/jenkins/casc.yaml（已落实）；scripts/export-openproject.sh（手工导出，ADR-0014） | 抽查数据可定位 Git 事实源 |
+| NFR-008 | 数据显式持久化 | chronicler/app/data_paths.py + config.py（同级外置根与重叠拒绝，ADR-0054）；各组件 compose.yml 强制 DATA_ROOT bind mounts；backup.py 使用外置根，VM 密钥使用独立外置 secrets 根 | `python -m pytest chronicler/tests/test_data_paths.py chronicler/tests/test_secret_deployment.py`；`python -m chronicler backup` |
+| NFR-009 | 系统数据 Git 化 | docs/、shadow 仓（${DATA_ROOT}/public/shadow/，ADR-0028/0054）、chronicler/components/jenkins/casc.yaml；scripts/export-openproject.sh（ADR-0014） | 抽查数据可定位 Git 事实源 |
 | NFR-010 | 初始化安全关闭 | what/initialization.md §生命周期与可见性、§安全与错误呈现 | chronicler/app/initialization/security.py + lifecycle.py | chronicler/tests/test_initialization.py（一次性码重放）；缺 `.env` 进入 repair 模式 |

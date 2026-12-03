@@ -39,6 +39,19 @@ def _absolute(name: str, default: str) -> Path:
     return path.resolve()
 
 
+def _default_secrets_root() -> Path:
+    deployment = Path(__file__).resolve().parents[4]
+    configured = os.environ.get("CHRONICLER_SECRETS_DIR", "").strip()
+    candidate = Path(configured).expanduser() if configured else deployment.parent / f"{deployment.name}-secrets"
+    if not candidate.is_absolute():
+        candidate = deployment / candidate
+    candidate = candidate.resolve(strict=False)
+    if (candidate == deployment or deployment in candidate.parents
+            or candidate in deployment.parents):
+        raise VmError("CHRONICLER_SECRETS_DIR 必须位于部署目录之外且不得包含部署目录")
+    return candidate
+
+
 @dataclass(frozen=True)
 class Config:
     uri: str
@@ -57,8 +70,7 @@ class Config:
         prefix = os.environ.get("VM_NAME_PREFIX", "chronicler-ci").strip()
         if not _PREFIX.fullmatch(prefix):
             raise VmError("VM_NAME_PREFIX 只允许小写字母、数字和连字符，最长 22 字符")
-        default_key = str(Path(__file__).resolve().parents[4] /
-                          "data/private/virtual-machines/id_ed25519.pub")
+        default_key = str(_default_secrets_root() / "virtual-machines/id_ed25519.pub")
         return cls(
             uri=os.environ.get("VM_LIBVIRT_URI", "qemu:///system").strip(),
             storage_root=_absolute("VM_STORAGE_ROOT", "/var/lib/libvirt/images/chronicler/runs"),

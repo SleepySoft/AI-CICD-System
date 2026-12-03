@@ -16,7 +16,7 @@
 本项目遵循 `C:\D\code\dev-standards` 规范资产库（AGENTS.md 只收核心子集，细则进库维护）：
 
 - **军规第零条**：每改动完成即提交（中文 message），不主动 push，不 rebase；
-- **军规第一条**：数据/备份/附件永不入部署目录，Docker 禁匿名卷/数据卷，显式物理映射（本项目落点：NFR-008/009，三层 data/ 显式挂宿主）；
+- **军规第一条**：数据/备份/附件永不入部署目录，Docker 禁匿名卷/数据卷，显式物理映射（本项目落点：NFR-008/009、ADR-0054；默认数据根为部署目录同级 `<部署目录名>-data`）；
 - **军规第四条**：踩坑二分法——绑定本工程设计的坑留在本文/项目文档；通用环境坑入规范库 `L4-pitfalls/`（本文「已知环境坑」中标注〔规范库〕的条目已有正式档案）；
 - **军规第五条**：讨论、调查类文档落盘文件名带日期前缀（`YYYY-MM-DD-主题.md`）。
 
@@ -62,11 +62,13 @@ Agent 行为规范的单一事实源，每个技能一个子目录（含 SKILL.m
   存量收养路径豁免），全部页面顶部悬挂 JIRA 式警告横幅（admin 可见，移动端 /m 同步显示）；
   组件重新部署成功或 users/oidc 能力成功自动消除，也可人工 dismiss（写审计）。
   API：`GET /api/vault/propagation`、`POST /api/vault/propagation/{scope}/dismiss`。
-- **数据显式落宿主**（NFR-008/009，ADR-0012/0026）：三层——`data/public/`（组件交换区，挂所有容器）、
-  `data/private/<组件>/`（仅挂载声明者）、`data/workspace/`（工作区，工程克隆等可由 git 重建，不进备份）；
-  机密永不落 data。禁止命名卷存业务数据；`data/` 已入 .gitignore。
+- **数据显式落宿主且与部署目录物理分离**（NFR-008/009，ADR-0012/0026/0054）：默认 `DATA_ROOT`
+  为部署目录同级 `<部署目录名>-data`，任何等于、位于或包含部署目录的配置均拒绝；三层为
+  `${DATA_ROOT}/public/`（组件交换区）、`${DATA_ROOT}/private/<组件>/`（仅挂载声明者）、
+  `${DATA_ROOT}/workspace/`（工程克隆等可由 git 重建，不进备份）。组件 Compose 不得提供 `./data`
+  兜底，缺少 `DATA_ROOT` 必须失败。机密永不落 data；禁止命名卷存业务数据；仓库 `/data/` 仅作旧残留防误提交忽略规则。
 - 工程仓库地址只允许远端（Gitea 自托管或 GitHub 等第三方）；本地路径形态不存在——本地的是
-  工作空间克隆（`data/workspace/repos/<id>/`）。
+  工作空间克隆（`${DATA_ROOT}/workspace/repos/<id>/`）。
 - 组件全部免费（含商用）：Python 环境用 **Miniforge**（禁用 Anaconda/defaults 通道）。
 - 新增环境服务/组件：`chronicler/components/<name>/` 一个目录装一切（ADR-0027）——
   `plugin.yaml`（注册：group/desc/url/container/autostart/critical/driver/data）+
@@ -91,11 +93,12 @@ Agent 行为规范的单一事实源，每个技能一个子目录（含 SKILL.m
   消费方 hook 拥有，通过声明依赖取得通用上下文，禁止身份服务等提供方硬编码消费者清单。
 - 新增 agent：用户在宿主自装 harness 后，在 `chronicler/config/harness.yaml` 登记一条命令模板
   （ADR-0021；操作流程见 `docs/runbooks/agent-onboarding.md`）。
-- 组件 compose 校验：`docker compose --env-file .env -f chronicler/components/<name>/compose.yml config -q`（在 WSL 中执行，项目路径 `/mnt/c/D/code/AI-CICD-System`）。
+- 组件 compose 校验：先确保 `.env` 中 `DATA_ROOT` 是外置绝对路径，再执行
+  `docker compose --env-file .env -f chronicler/components/<name>/compose.yml config -q`。
 
 ## 部署/验证
 
-首次安装（WSL 或 Windows Docker Desktop 均可，ADR-0020“跟随 dockerd 同环境”；本机当前使用 **Windows Docker Desktop**）：
+首次安装（原生 Linux、WSL 或 Windows Docker Desktop 均可，ADR-0020“跟随 dockerd 同环境”；当前主机为 **原生 Ubuntu Linux + dockerd**）：
 
 ```bash
 python -m chronicler serve        # 无 .env 时进入受限 /setup 向导，批量生成配置并部署组件
@@ -134,7 +137,7 @@ chronicler\.venv-win\Scripts\python.exe -m chronicler serve   # 主入口；首�
 
 > 分流约定：标注〔规范库〕的条目为通用坑，正式档案在 dev-standards `L4-pitfalls/`（单一事实源在规范库，此处保留上下文摘要）；未标注的为绑定本工程设计的坑，留在本文。
 
-- WSL 有原生 dockerd（docker.socket enabled+active），非常规 Docker Desktop shim（2026-08-27 实测复核）；
+- 历史 WSL 环境有原生 dockerd（docker.socket enabled+active），非常规 Docker Desktop shim（2026-08-27 实测复核）；
   容器常驻使 VM 不易被空闲回收，`.wslconfig` 设 `vmIdleTimeout=-1` 作双保险。
 - WSL 中 http_proxy（Clash）会拦截 127.0.0.1 的 curl → 脚本一律 `curl --noproxy '*'`。〔规范库：ClashTUN劫持本机内网流量〕
 - Keycloak 26 健康端点在 **9000** 端口（非 8080）。
@@ -151,16 +154,15 @@ chronicler\.venv-win\Scripts\python.exe -m chronicler serve   # 主入口；首�
   `ports are not available ... forbidden by its access permissions`，但 netstat 看不到任何占用 →
   用 `netsh interface ipv4 show excludedportrange protocol=tcp` 查区间，把 `.env` 对应端口
   （如 `GITEA_SSH_PORT`）改到区间外（本机实测，2026-09-01）。
-- 〔规范库：compose-env按compose文件目录解析〕手动 `docker compose --env-file .env -f chronicler/components/<name>/compose.yml` 时，`.env` 的
-  `DATA_ROOT=./data` 按 **compose 文件所在目录**解析 → 数据会落入组件目录（`chronicler/components/<name>/data/`）。
-  手动操作须显式 `DATA_ROOT=<仓库根>/data`（或走首页工具面板「部署」，supervisor 注入绝对路径）（本机实测，2026-09-01）。
+- 〔规范库：compose-env按compose文件目录解析〕旧版 `.env` 使用 `DATA_ROOT=./data` 时会按 Compose 文件目录解析并把数据落入组件目录。
+  ADR-0054 后组件 Compose 已删除相对兜底，手动操作必须显式提供与部署目录不重叠的绝对 `DATA_ROOT`；受支持入口由 Chronicler 校验并注入（旧版问题本机实测，2026-09-01）。
 - Windows 侧 Python subprocess 捕获输出必须显式 `encoding="utf-8", errors="replace"`
   （`text=True` 用 GBK 解码，遇 UTF-8 提交信息 stdout 变 None，2026-08-27 实测）。〔规范库：Windows控制台子进程编码〕
 - **重置克隆删除残留**（2026-09-27 Windows 回归验证）：只读文件可使 `shutil.rmtree(ignore_errors=True)`
   静默留下损坏目录，随后同步再次提示「请重置克隆」。显式重置须验证路径属于该工程工作区、
   对删除遇到的只读文件清除只读位后重试，清理失败须报告原因并停止同步；操作见
   `docs/runbooks/dev-debug.md`「重置损坏的工程克隆」。
-- **git 向上逃逸**（2026-09-05 实测事故）：`data/workspace/repos/<id>` 的 `.git` 残缺/丢失后，
+- **git 向上逃逸**（2026-09-05 实测事故）：`${DATA_ROOT}/workspace/repos/<id>` 的 `.git` 残缺/丢失后，
   `git -C <克隆目录> ...` 会向上解析到宿主源码库执行——sync_project 的 `reset --hard origin/<branch>`
   曾因此打在主仓库上、抹掉未推送提交（reflog 可找回）。已在 sync_project 加守卫
   （toplevel==自身才允许操作，否则 409 引导「重置克隆」；程序永不自行删除目录）。

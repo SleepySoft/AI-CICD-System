@@ -1,8 +1,8 @@
 """组件插件注册与生命周期管理（FR-MGR-001 状态/启停 + FR-MGR-022 自启/日志/详情/插件化）
 
 插件化：chronicler/config/tools.d/*.yaml 一个文件一个组件；
-data/chronicler/config/tools.d/*.yaml 为用户目录（同名覆盖内置）。
-自启开关持久化在 data/chronicler/config/autostart.yaml（运行时覆盖层）。
+`${DATA_ROOT}/private/chronicler/components/` 为用户目录（同名覆盖内置）。
+自启开关持久化在 `${DATA_ROOT}/private/chronicler/config/autostart.yaml`（运行时覆盖层）。
 docker 控制走本地 socket（ADR-0020：supervisor 与 dockerd 同环境）。
 """
 import os
@@ -129,8 +129,8 @@ def _compose_up_cmd(tool: dict) -> tuple[list, dict, str | None]:
         raise HTTPException(status_code=400, detail="组件无部署定义（缺 compose.yml）")
     env = {**os.environ,
            "REPO_ROOT": str(PROFILE.install_root),
-            "COMPONENTS_ROOT": str(Cfg.COMPONENTS_DIR),
-           "DATA_ROOT": str(PROFILE.install_root / "data")}
+           "COMPONENTS_ROOT": str(Cfg.COMPONENTS_DIR),
+           "DATA_ROOT": str(Cfg.DATA_ROOT)}
     referenced = re.findall(r"(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?=[}:?+\-])|([A-Za-z_][A-Za-z0-9_]*))",
                             compose_file.read_text(encoding="utf-8"))
     for braced, plain in referenced:

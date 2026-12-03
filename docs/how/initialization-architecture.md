@@ -1,6 +1,6 @@
 # Web 初始化模块架构与执行机制
 
-> 版本：v1.5 · 日期：2026-09-28 · 状态：生效
+> 版本：v1.6 · 日期：2026-12-03 · 状态：生效
 > 定位：`chronicler.app.initialization` 的内部模块边界、状态机、执行器和安全机制；用户操作步骤不在本文定义。
 > 关联需求：FR-INIT-001 ~ FR-INIT-011、NFR-002、NFR-010
 
@@ -96,9 +96,10 @@ setup_events       id, run_id, step_id, level, event_type, message, data_json, a
   running 运行；多 worker/多进程部署需在引入租约后才可开放。
 - 事件表保存供状态页、SSE 与诊断响应使用的脱敏结构化摘要，不保存子进程原始环境或命令行。
 
-状态表与引导能力文件归 Chronicler 私有数据，固定落在 `Cfg.DATA/initialization/` 及同一 SQLite 中，
-不建立跨组件共享私有目录。v1 向导中的“数据根”仅配置组件 `DATA_ROOT`；若操作者通过进程环境显式
-设置 `CHRONICLER_DATA`，必须在首次启动前设置，向导不在线迁移 Chronicler 自身数据库。
+状态表与引导能力文件归 Chronicler 私有数据，固定落在 `${DATA_ROOT}/private/chronicler/initialization/`
+及同一 SQLite 中，不建立跨组件共享私有目录。`DATA_ROOT` 在进程启动时确定：未配置则使用部署目录
+同级的 `<部署目录名>-data`；配置路径与部署目录任一方向重叠均失败关闭。向导只读展示规范化路径，
+不在线迁移数据库；修改数据根必须停机、修改进程环境或 `.env` 后重启（ADR-0054）。
 
 ### 2.4 配置和秘密流水线
 

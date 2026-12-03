@@ -1,6 +1,6 @@
 # 查询操作与启动审计
 
-> 版本：v1.0 · 日期：2026-09-27 · 状态：生效
+> 版本：v1.1 · 日期：2026-12-03 · 状态：生效
 > 定位：追查 Chronicler 操作、配置与秘密变更、运行时初始化；不替代组件业务日志。
 > 关联需求：FR-INIT-018
 
@@ -60,7 +60,7 @@ chronicler/.venv-win/Scripts/python.exe -m unittest chronicler.tests.test_vault 
 
 ## 记录位置与边界
 
-记录保存在 `data/private/chronicler/chronicler.db` 的 `audit_log` 表（`CHRONICLER_DATA` 可覆盖目录）。
+记录保存在 `${DATA_ROOT}/private/chronicler/chronicler.db` 的 `audit_log` 表（`CHRONICLER_DATA` 可覆盖为其它外置目录）。
 向导同时保留原 `setup_runs` / `setup_steps` / `setup_events`，新增的运行发起人跨重试与重启保留。
 当前不自动清除审计，也不提供删除 API；数据库须纳入宿主备份并限制写权限。
 

@@ -9,8 +9,8 @@ services:
     environment:
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-    - ${DATA_ROOT:-./data}/private/uptime-kuma:/app/data
-    - ${DATA_ROOT:-./data}/public:/public
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/uptime-kuma:/app/data
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     - /var/run/docker.sock:/var/run/docker.sock:ro
 networks:
   default:
