@@ -1,6 +1,9 @@
 site_name: AISystem 结构化软件文档
 site_description: 由 Agent 定时分析代码自动生成的结构化文档
 docs_dir: docs
+site_url: !ENV [MKDOCS_SITE_URL, 'http://docs.localhost/']
+hooks:
+  - hooks/canonical.py
 
 theme:
   name: material

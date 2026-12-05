@@ -10,14 +10,17 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       DATABASE_URL: postgresql://${POSTGRES_USER:-aisys}:${POSTGRES_PASSWORD}@postgres:5432/openproject
       OPENPROJECT_SECRET_KEY_BASE: ${OPENPROJECT_SECRET_KEY_BASE:?}
-      OPENPROJECT_HOST__NAME: req.${BASE_DOMAIN:-localhost}
+      OPENPROJECT_HOST__NAME: ${OPENPROJECT_HOST__NAME:-req.${BASE_DOMAIN:-localhost}}
+      OPENPROJECT_RAILS__RELATIVE__URL__ROOT: ${OPENPROJECT_RAILS__RELATIVE__URL__ROOT:-}
       OPENPROJECT_HTTPS: 'false'
-      OPENPROJECT_DEFAULT__LANGUAGE: zh-CN
+      # OpenProject 15 初始化空库时使用 en，避免 zh-CN 的重复 seed。
+      OPENPROJECT_DEFAULT__LANGUAGE: ${OPENPROJECT_DEFAULT__LANGUAGE:-en}
     volumes:
     - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/openproject:/var/openproject/assets
+    - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/openproject-pgdata:/var/openproject/pgdata
     - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/public:/public
     healthcheck:
-      test: [CMD-SHELL, "curl -fsS http://localhost/health_checks/default || exit 1"]
+      test: [CMD-SHELL, "curl -fsS -H \"Host: $$OPENPROJECT_HOST__NAME\" \"http://localhost$$OPENPROJECT_RAILS__RELATIVE__URL__ROOT/health_checks/default\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 40

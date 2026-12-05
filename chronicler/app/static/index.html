@@ -145,7 +145,7 @@
               <template #default="{ row }">
                 <el-checkbox v-if="row.path" :model-value="ingressSelected.includes(row.name)"
                   @change="checked => selectIngress(row.name, checked)" :disabled="ingressBusy">发布</el-checkbox>
-                <span v-else>未适配</span>
+                <span v-else>{{ row.blocked_reason || "未适配" }}</span>
               </template>
             </el-table-column>
           </el-table>

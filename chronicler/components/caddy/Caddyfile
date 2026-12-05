@@ -39,7 +39,7 @@ http://docs.localhost {
 }
 
 http://req.localhost {
-	reverse_proxy openproject:8080
+	reverse_proxy openproject:80
 }
 
 http://vectors.localhost {

@@ -36,6 +36,23 @@ def test_route_conflicts_and_reserved_prefixes_are_rejected():
             ingress.describe(entries)
 
 
+def test_proxy_strips_only_declared_prefix_and_sandboxes_document_pages():
+    root = Path(__file__).resolve().parents[1] / "components"
+    import yaml
+
+    tools = [yaml.safe_load((root / name / "plugin.yaml").read_text(encoding="utf-8"))
+             for name in ("gitea", "openproject", "mkdocs")]
+    routes = ingress.describe(tools)
+    config, _ = ingress._render(routes, list(routes))
+    assert 'if ($request_uri ~ "^/git(/.*)$")' in config
+    assert "proxy_pass $route_upstream$route_uri;" in config
+    assert "http://openproject:80;" in config
+    assert 'add_header Content-Security-Policy "sandbox allow-scripts" always;' in config
+    with patch.dict(os.environ, {"LAN_IP": "192.168.50.240", "LAN_HTTP_PORT": "8088"}):
+        assert ingress.compose_environment(tools[0])["GITEA_WEB_URL"] == "http://192.168.50.240:8088/git/"
+        assert ingress.compose_environment(tools[1])["OPENPROJECT_HOST__NAME"] == "192.168.50.240:8088"
+
+
 def test_repo_declares_routes_without_accepting_an_upstream_from_the_browser():
     root = Path(__file__).resolve().parents[1]
     import yaml

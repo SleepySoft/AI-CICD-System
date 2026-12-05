@@ -31,7 +31,7 @@ def main():
     if not password:
         _out({"ok": False, "error": "管理员凭据未配置"}, 1)
     plugin = yaml.safe_load((Path(__file__).parent.parent / "plugin.yaml").read_text(encoding="utf-8"))
-    base = (plugin.get("url") or "http://git.localhost").rstrip("/")
+    base = (os.environ.get("GITEA_WEB_URL") or plugin.get("url") or "http://git.localhost").rstrip("/")
     host = base.split("//", 1)[1]
     # 宿主回源：*.localhost 在容器内强制回环，宿主机直连用 127.0.0.1 + Host 头
     if host.endswith(".localhost"):

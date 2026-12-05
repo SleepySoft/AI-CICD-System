@@ -127,6 +127,8 @@ def _hook(name: str, action: str):
                  "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY",
                  "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "BASE_DOMAIN"}
     env = {key: value for key, value in os.environ.items() if key.upper() in base_keys | field_keys}
+    from ..ingress import compose_environment
+    env.update(compose_environment(get_tool(name)))
     from ..vault.sync import secret_field_map
     for key in sorted(field_keys & secret_field_map(entries).keys()):
         record("runtime.secret_inject", key, source="process-env", consumer=name,

@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import threading
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -42,27 +43,38 @@ def describe(tools):
         path = obj["path"]
         service = tool.get("compose_service") or name
         port = obj["port"]
+        forward = obj.get("forward", "preserve")
         if (not _NAME.fullmatch(name) or not _NAME.fullmatch(service)
                 or not re.fullmatch(r"/[a-z][a-z0-9-]*/", path)
                 or path in {"/api/", "/setup-assets/", "/vendor/", "/m/"}
-                or path in used_paths or type(port) is not int or not 1 <= port <= 65535):
+                or path in used_paths or type(port) is not int or not 1 <= port <= 65535
+                or forward not in {"preserve", "strip"}):
             raise ValueError("组件路由声明无效或冲突")
         used_paths.add(path)
         routes[name] = {"path": path, "upstream": f"{service}:{port}"}
+        if forward == "strip":
+            routes[name]["forward"] = forward
+        if obj.get("sandbox"):
+            routes[name]["sandbox"] = True
     return routes
 
 
 def compose_environment(tool):
     obj = tool.get("ingress")
-    if not (obj or tool.get("ingress_environment")) or not origin():
+    if not (obj or tool.get("ingress_environment")):
+        return {}
+    base = origin()
+    if not base:
         return {}
     path = describe([tool])[tool["name"]]["path"] if obj else ""
+    parsed = urlsplit(base)
     fields = (obj or {}).get("environment", {}) | tool.get("ingress_environment", {})
     result = {}
     for key, value in fields.items():
         if not _KEY.fullmatch(key):
             raise ValueError("组件入口环境变量名非法")
-        result[key] = value.format(origin=origin(), path=path, prefix=path.rstrip("/"))
+        result[key] = value.format(origin=base, authority=parsed.netloc, host=parsed.hostname,
+                                   path=path, prefix=path.rstrip("/"))
     return result
 
 
@@ -104,14 +116,27 @@ def _render(routes, enabled):
     for name in enabled:
         route = routes[name]
         path = route["path"]
+        forwarding = ["    proxy_pass $route_upstream$request_uri;"]
+        if route.get("forward") == "strip":
+            # Match the raw URI to retain percent encoding and the query string.
+            forwarding = [
+                '    set $route_uri "";',
+                f'    if ($request_uri ~ "^{path.rstrip("/")}(/.*)$") {{ set $route_uri $1; }}',
+                '    if ($route_uri = "") { return 400; }',
+                '    proxy_pass $route_upstream$route_uri;',
+            ]
+        security = []
+        if route.get("sandbox"):
+            security.append('    add_header Content-Security-Policy "sandbox allow-scripts" always;')
         lines.extend([
             f"location = {path.rstrip('/')} {{ return 308 {path}$is_args$args; }}",
             f"location ^~ {path} {{",
             f"    set $route_upstream http://{route['upstream']};",
-            "    proxy_pass $route_upstream$request_uri;",
+            *forwarding,
             f"    proxy_cookie_path ~^/$ {path};",
             "    proxy_hide_header Service-Worker-Allowed;",
             "    proxy_ignore_headers X-Accel-Redirect;",
+            *security,
             "}",
         ])
     return "\n".join(lines) + "\n", revision
@@ -154,6 +179,7 @@ def status(tools, *, probe=False):
             "name": tool["name"], "label": tool.get("desc") or tool["name"],
             "enabled": tool["name"] in enabled,
             "http_status": health.get(tool["name"]),
+            "blocked_reason": tool.get("ingress_blocked", ""),
             **routes.get(tool["name"], {}),
         } for tool in tools if tool.get("url") or tool["name"] in routes],
     }

@@ -7,6 +7,8 @@ services:
     profiles:
     - knowledge
     working_dir: /docs
+    environment:
+      MKDOCS_SITE_URL: ${MKDOCS_SITE_URL:-http://docs.localhost/}
     entrypoint:
     - sh
     - -c

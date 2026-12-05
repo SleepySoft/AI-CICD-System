@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+from urllib.parse import urlsplit
 
 import docker
 
@@ -33,13 +34,15 @@ def configure_oidc_client():
         "--password", os.environ["KEYCLOAK_ADMIN_PASSWORD"]])
     clients = json.loads(kc(["get", "clients", "-r", "aisystem", "-q", "clientId=gitea"]))
     domain = os.environ.get("BASE_DOMAIN", "localhost")
-    root = f"http://git.{domain}"
+    root = os.environ.get("GITEA_WEB_URL", f"http://git.{domain}").rstrip("/")
+    parsed = urlsplit(root)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
     values = {"clientId": "gitea", "enabled": True, "protocol": "openid-connect",
               "rootUrl": root + "/", "baseUrl": root + "/",
               "publicClient": False, "standardFlowEnabled": True, "directAccessGrantsEnabled": False,
               "secret": os.environ["OIDC_GITEA_SECRET"],
               "redirectUris": [root + "/user/oauth2/keycloak/callback", root + "/*"],
-              "webOrigins": [root], "attributes": {"post.logout.redirect.uris": root + "/*"}}
+              "webOrigins": [origin], "attributes": {"post.logout.redirect.uris": root + "/*"}}
     args = (["update", f"clients/{clients[0]['id']}"] if clients else ["create", "clients"])
     args.extend(["-r", "aisystem"])
     for key, value in values.items():

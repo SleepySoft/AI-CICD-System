@@ -112,7 +112,10 @@ def _capability_env(name: str) -> dict:
     env = {key: value for key, value in os.environ.items() if key.upper() in _BASE_KEYS}
     env.update(_resolved_field_env(field_keys))
     from .tools import get_tool
-    env["CHRONICLER_COMPONENT_CONTAINER"] = get_tool(name).get("container", "")
+    from .ingress import compose_environment
+    tool = get_tool(name)
+    env.update(compose_environment(tool))
+    env["CHRONICLER_COMPONENT_CONTAINER"] = tool.get("container", "")
     for dep in closure - {name}:
         env[f"CHRONICLER_DEPENDENCY_{dep.upper().replace('-', '_')}_CONTAINER"] = \
             get_tool(dep).get("container", "")

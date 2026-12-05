@@ -1,6 +1,13 @@
 # 组件插件（ADR-0027）：一个目录装下组件的一切（SKILL.md / hooks/ 可选）
 # data 声明（ADR-0026）：private=数据仅本组件挂载；public_write=交换区子目录
 name: openproject
+ingress:
+  path: /openproject/
+  port: 80
+  probe: health_checks/default
+  environment:
+    OPENPROJECT_HOST__NAME: "{authority}"
+    OPENPROJECT_RAILS__RELATIVE__URL__ROOT: "{prefix}"
 group: 管理
 desc: 需求管理（requirements profile，独立账号）
 url: http://req.localhost
@@ -13,8 +20,7 @@ enabled: false
 note: 任务管理（工作包）；未启用时任务来源降级为文本/直接指令
 data:
   private: true
-# 上游已知问题：openproject:15 镜像首次 seed 在 zh-CN 下必失败（RecordInvalid 名称重复后退出，
-# 实测 2026-09-15；生产库已 seed 完毕无此路径）。沙箱首启用英文 seed 兑过，不影响入口可达性验证。
+# 镜像首次 seed 使用 en，避免 openproject:15 在 zh-CN 模式下重复插入名称。
 sandbox:
   env:
     OPENPROJECT_DEFAULT__LANGUAGE: en

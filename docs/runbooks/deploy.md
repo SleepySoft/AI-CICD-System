@@ -55,6 +55,10 @@ chronicler/.venv/bin/python -m chronicler setup-recover
 
    这两个地址应返回成功响应。示例地址按机器实际 IP 和端口替换。
 
+部署 MkDocs、Gitea 或 OpenProject 后，在同一页面勾选相应路由。分别验证
+`/docs/` 的正文和样式、`/git/user/login` 的本地登录与 HTTP Git 克隆，以及
+`/openproject/login` 的登录页与静态资源。Gitea 使用的 Keycloak 登录入口留待 HTTPS 和单点登录回调验收。
+
 确认反代可达后，Linux 宿主可把 `CHRONICLER_HOST` 设为 Nginx 容器所用的宿主网关地址，重启后
 `8600` 只接受宿主网关连接。通过 `docker exec aisystem-nginx-1 getent hosts host.docker.internal`
 查看网关地址。反向代理本节使用 HTTP，供可信局域网使用。

@@ -14,8 +14,8 @@ services:
       GITEA__database__NAME: gitea
       GITEA__database__USER: ${POSTGRES_USER:-aisys}
       GITEA__database__PASSWD: ${POSTGRES_PASSWORD:?}
-      GITEA__server__DOMAIN: git.${BASE_DOMAIN:-localhost}
-      GITEA__server__ROOT_URL: http://git.${BASE_DOMAIN:-localhost}/
+      GITEA__server__DOMAIN: ${GITEA_WEB_HOST:-git.${BASE_DOMAIN:-localhost}}
+      GITEA__server__ROOT_URL: ${GITEA_WEB_URL:-http://git.${BASE_DOMAIN:-localhost}/}
       GITEA__server__SSH_PORT: ${GITEA_SSH_PORT:-22222}
       GITEA__service__DISABLE_REGISTRATION: 'true'
       # 本地注册关闭但允许 OIDC 外部认证自动建号（否则 SSO 首登静默跳回登录页，2026-09-16 实测）
