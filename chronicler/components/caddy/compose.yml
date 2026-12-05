@@ -5,7 +5,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
-    - ${HTTP_PORT:-80}:80
+    - "${CADDY_BIND_IP:-0.0.0.0}:${HTTP_PORT:-80}:80"
     volumes:
     - ${COMPONENTS_ROOT:-..}/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
     - ${DATA_ROOT:?DATA_ROOT must be outside the deployment directory}/private/caddy/data:/data

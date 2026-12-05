@@ -1,0 +1,17 @@
+schema_version: 1
+profiles: []
+depends_on: []
+conflicts_with: []
+platforms: [linux, windows, darwin]
+fields:
+  - key: LAN_IP
+    label: 局域网入口 IPv4
+    kind: text
+    required: true
+    pattern: '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
+  - key: LAN_HTTP_PORT
+    label: Nginx 统一 Web 端口
+    kind: port
+    required: true
+    default: 8088
+readiness: {kind: container-health, timeout_sec: 90}

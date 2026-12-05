@@ -1,0 +1,22 @@
+services:
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    command: ["/bin/sh", "/gateway/run.sh"]
+    ports:
+      - "${LAN_IP:?LAN_IP is required}:${LAN_HTTP_PORT:-8088}:8080"
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - ${COMPONENTS_ROOT:?}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${COMPONENTS_ROOT:?}/nginx/run.sh:/gateway/run.sh:ro
+      - ${DATA_ROOT:?}/private/nginx/routes:/managed:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/_gateway/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+networks:
+  default:
+    name: aisystem
+    external: true

@@ -69,6 +69,10 @@ Keycloak 预置 realm：组 `dev` / `boss`；token 的 `groups` claim 为各系�
 Hyper-V；平台不支持、宿主依赖缺失或权限不足时必须在 `probe` 阶段失败，禁止部分创建。平台后端选择见
 [ADR-0052](../adr/0052-platform-vm-backends.md)，Linux 操作见 [VM Runbook](../runbooks/vm-linux.md)。
 
+### 局域网单端口 Web 入口（FR-ENV-008、FR-ENV-009）
+
+[ADR-0055](../adr/0055-nginx-lan-path-ingress.md) 定义路径发布模式。Chronicler 位于根路径，Jenkins 位于 `/jenkins/`。其他 Web 组件仍需适配，未声明可发布路径的组件在反向代理看板标作未适配。
+
 ## 3. HOW
 
 编排与部署机制见 ../how/deployment.md；组件目录（compose.yml + plugin.yaml）是可执行事实源（ADR-0027）。

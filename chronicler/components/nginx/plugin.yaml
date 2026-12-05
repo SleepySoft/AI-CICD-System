@@ -1,0 +1,9 @@
+name: nginx
+group: 平台
+desc: 局域网反向代理
+driver: docker
+container: aisystem-nginx-1
+visibility: admin
+autostart: false
+critical: false
+ingress_gateway: true

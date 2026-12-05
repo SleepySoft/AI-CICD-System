@@ -102,7 +102,7 @@ class InitializationTest(unittest.TestCase):
         component_dir = Path(__file__).parents[1] / "components"
         with patch.object(Cfg, "COMPONENTS_DIR", component_dir):
             entries = catalog.load()
-        self.assertEqual(16, len(entries))
+        self.assertEqual(17, len(entries))
         self.assertEqual([], [name for name, entry in entries.items() if entry["error"]])
 
     def test_identity_provider_template_does_not_own_consumers(self):

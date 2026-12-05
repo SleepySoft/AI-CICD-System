@@ -130,10 +130,10 @@ def _create_app(mode: str) -> FastAPI:
     with stage("runtime.scheduler"):
         start_scheduler()
 
-    from .routers import auth, config, oidc, projects, runs, tasks, tools, users, vault, audit, maintenance
+    from .routers import auth, config, oidc, projects, runs, tasks, tools, users, vault, audit, maintenance, ingress
     for item in (auth.router, oidc.router, users.router, projects.router, runs.router,
                  tasks.router, config.router, tools.router, vault.router, audit.router,
-                 maintenance.router):
+                 maintenance.router, ingress.router):
         app.include_router(item)
 
     @app.on_event("startup")

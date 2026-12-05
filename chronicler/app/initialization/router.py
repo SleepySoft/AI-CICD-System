@@ -214,7 +214,9 @@ async def export_secrets(response: Response, user=Depends(security.require_setup
 @router.post("/plans/{plan_id}/execute")
 async def execute_plan(plan_id: int, user=Depends(security.require_setup_session)):
     try:
-        check = preflight_checks.run(store.get_draft(), require_docker=True, check_ports=True)
+        draft = store.get_draft()
+        selected, _ = planner._selected(draft["profile"], draft["selections"], catalog.load())
+        check = preflight_checks.run(draft, require_docker=bool(selected), check_ports=True)
         blocked = [item for item in check["checks"] if item["status"] == "block"]
         if blocked:
             raise ValueError("执行前环境复核失败：" + "；".join(item["message"] for item in blocked))

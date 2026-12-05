@@ -137,6 +137,10 @@ def _compose_up_cmd(tool: dict) -> tuple[list, dict, str | None]:
         key = braced or plain
         if key not in {"REPO_ROOT", "COMPONENTS_ROOT", "DATA_ROOT"}:
             env.pop(key, None)  # --env-file 是配置事实源，进程残留不能静默覆盖它。
+    from .ingress import compose_environment, prepare
+    if tool.get("ingress_gateway"):
+        prepare(tool)
+    env.update(compose_environment(tool))
     try:
         system_proxies = urllib.request.getproxies()
         info = _client().info()
@@ -389,12 +393,24 @@ def container_status(name: str | None) -> str:
 
 
 def list_tools(user: dict) -> list[dict]:
+    from . import ingress
+    all_tools = load_tools()
+    published = {}
+    try:
+        gateway = ingress.status(all_tools)
+        if gateway["state"] == "active":
+            published = {r["name"]: gateway["origin"] + r["path"]
+                         for r in gateway["routes"] if r["enabled"] and r.get("path")}
+    except ValueError:
+        pass
     out = []
-    for t in load_tools():
+    for t in all_tools:
         if t.get("visibility") == "admin" and user["role"] != "admin":
             continue
-        out.append({**{k: v for k, v in t.items()},
-                    "status": container_status(t.get("container"))})
+        item = dict(t)
+        if os.environ.get("LAN_IP") and item.get("url"):
+            item["url"] = published.get(t["name"], "")
+        out.append({**item, "status": container_status(t.get("container"))})
     return out
 
 

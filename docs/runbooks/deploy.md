@@ -42,6 +42,25 @@
 chronicler/.venv/bin/python -m chronicler setup-recover
 ```
 
+## 局域网单端口入口
+
+1. 在自定义初始化方案启用 Nginx，填写服务器网卡的 IPv4 和统一 Web 端口。默认端口为 `8088`。已有实例在安装根的 `.env` 设置 `LAN_IP` 与 `LAN_HTTP_PORT` 后重启 Chronicler，从首页部署 Nginx。
+2. 初次启用时，管理员从「反向代理」勾选要发布的组件并点击「应用路由」。存量 Jenkins 应先确认无运行任务，再通过工具面板重新部署，使其启用同一入口的 `/jenkins/` 和仅回环的维护端口。刷新看板应显示「Nginx 已加载配置」及探测结果。
+3. 从另一台局域网设备打开入口和 Jenkins，检查登录、网页资源和作业链接。例如在 Linux 终端执行：
+
+   ```bash
+   curl --noproxy '*' -fsS http://192.168.50.240:8088/api/health
+   curl --noproxy '*' -fsS -o /dev/null http://192.168.50.240:8088/jenkins/login
+   ```
+
+   这两个地址应返回成功响应。示例地址按机器实际 IP 和端口替换。
+
+确认反代可达后，Linux 宿主可把 `CHRONICLER_HOST` 设为 Nginx 容器所用的宿主网关地址，重启后
+`8600` 只接受宿主网关连接。通过 `docker exec aisystem-nginx-1 getent hosts host.docker.internal`
+查看网关地址。反向代理本节使用 HTTP，供可信局域网使用。
+
+回滚单条路由时取消勾选并再次应用。回滚整套入口时停止 Nginx，移除 `LAN_IP` 配置后重启 Chronicler，再用切换前的配置部署 Jenkins。组件数据仍使用原外置数据根。
+
 ## 二、旧脚本过渡路径（暂保留）
 
 已有 `.env` 的存量环境仍可使用以下路径；脚本将在 Web 初始化完成全部发布验收后回收：

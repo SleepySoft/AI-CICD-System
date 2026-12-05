@@ -120,6 +120,36 @@
         </el-tab-pane>
 
         <!-- ============ 工程 ============ -->
+        <el-tab-pane v-if="isAdmin" label="反向代理" name="ingress">
+          <el-button @click="loadIngress" :loading="ingressBusy">刷新状态</el-button>
+          <el-button type="primary" @click="publishIngress"
+            :disabled="!ingressBoard.origin || ingressBusy || !ingressChanged">应用路由</el-button>
+          <p v-if="ingressBoard.origin">{{ ingressBoard.origin }} · {{ ingressState }}</p>
+          <p v-else>请先在初始化或环境配置中登记局域网地址，并部署 Nginx 组件。</p>
+          <el-table :data="ingressBoard.routes" style="width:100%">
+            <el-table-column prop="label" label="组件"></el-table-column>
+            <el-table-column label="入口">
+              <template #default="{ row }">
+                <a v-if="row.enabled && row.path && ingressBoard.state === 'active'"
+                  :href="ingressBoard.origin + row.path" target="_blank" rel="noopener">{{ row.path }}</a>
+                <span v-else>{{ row.path || "暂无可用子路径" }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="upstream" label="上游"></el-table-column>
+            <el-table-column label="探测">
+              <template #default="{ row }">
+                {{ row.http_status === 0 ? "无响应" : row.http_status ? "HTTP " + row.http_status : "—" }}
+              </template>
+            </el-table-column>
+            <el-table-column label="配置">
+              <template #default="{ row }">
+                <el-checkbox v-if="row.path" :model-value="ingressSelected.includes(row.name)"
+                  @change="checked => selectIngress(row.name, checked)" :disabled="ingressBusy">发布</el-checkbox>
+                <span v-else>未适配</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
         <el-tab-pane label="工程" name="projects">
           <div style="margin-bottom: 8px">
             <el-button size="small" @click="loadProjects(); loadTasks()" :loading="loadingProjects">刷新</el-button>

@@ -1030,6 +1030,43 @@ const app = createApp({
         toast.ok(`已消除 ${scope} 的待传播标记`); loadPendingProp();
       } catch (e) { toast.err(e); }
     }
+    const ingressBoard = ref({});
+    const ingressSelected = ref([]);
+    const ingressBusy = ref(false);
+    const ingressState = computed(() => ({
+      active: "Nginx 已加载配置", pending: "等待 Nginx 加载", rejected: "配置被拒绝，仍使用旧路由",
+      offline: "网关不可达", unconfigured: "未配置"
+    })[ingressBoard.value.state]);
+    const ingressChanged = computed(() => {
+      const current = (ingressBoard.value.routes || []).filter(r => r.enabled).map(r => r.name);
+      return JSON.stringify(current.sort()) !== JSON.stringify([...ingressSelected.value].sort());
+    });
+
+    function selectIngress(name, checked) {
+      ingressSelected.value = ingressSelected.value.filter(item => item !== name);
+      if (checked) ingressSelected.value.push(name);
+    }
+
+    async function loadIngress() {
+      ingressBusy.value = true;
+      try {
+        ingressBoard.value = await api("/api/ingress");
+        ingressSelected.value = ingressBoard.value.routes.filter(r => r.enabled).map(r => r.name);
+      } catch (error) { toast.err(error); }
+      finally { ingressBusy.value = false; }
+    }
+
+    async function publishIngress() {
+      ingressBusy.value = true;
+      try {
+        await api("/api/ingress", { method: "PUT", body: JSON.stringify({
+          revision: ingressBoard.value.revision, enabled: ingressSelected.value,
+        }) });
+        await loadIngress();
+      } catch (error) { toast.err(error); }
+      finally { ingressBusy.value = false; }
+    }
+
     function onTabChange(name) {
       if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
       if (name === "home") loadTools();
@@ -1039,6 +1076,7 @@ const app = createApp({
       else if (name === "users") loadUsers();
       else if (name === "vault") loadVault();
       else if (name === "audit") loadAudit();
+      else if (name === "ingress" && isAdmin.value) loadIngress();
     }
 
     onMounted(async () => {
@@ -1048,10 +1086,12 @@ const app = createApp({
       try { authBackend.value = (await api("/api/auth/method")).backend; } catch (_) {}
       try { user.value = await api("/api/auth/me"); } catch (_) { user.value = null; }
       if (user.value) loadAll();
+      if (user.value && tab.value === "ingress" && isAdmin.value) loadIngress();
     });
     onUnmounted(() => { stopLogPoll(); stopRunPolling(); });
 
     return {
+      ingressBoard, ingressSelected, ingressBusy, ingressState, ingressChanged, selectIngress, loadIngress, publishIngress,
       auditRows, auditTotal, auditNext, loadingAudit, auditFilter, auditResult, auditResultLabels, loadAudit,
       user, loading, acting, triggeringTasks, triggeringRun, taskTriggerBusy, loginError, loginForm, authBackend, ssoLogin, showLocalLogin, tab, isAdmin,
       pendingProp, loadPendingProp, dismissProp,

@@ -77,6 +77,12 @@ Linux 每次 `create` 在固定存储根下创建 qcow2 差分盘与 cloud-init 
 默认 Linux 基线为 Ubuntu 24.04 LTS；宿主准备由 runbook 脚本显式完成。未来 Windows 后端进入同一组件并复用
 `vm.py` 契约，不复制 CI 流程。
 
+### 受管路由加载
+
+反代组件使用 Docker 内部 DNS 查找已声明的上游，并通过宿主网关访问 Chronicler。
+发布 API 以文件版本做并发检查，把受管清单原子写入 `${DATA_ROOT}/private/nginx/routes`。
+Nginx 容器验证候选配置并热加载。看板对比实际生效的版本与清单，并探测已发布入口。
+
 ## 3. 决策与备选
 
 | 决策点 | 选择 | ADR |

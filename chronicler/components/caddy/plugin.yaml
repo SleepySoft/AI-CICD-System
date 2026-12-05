@@ -1,6 +1,8 @@
 # 组件插件（ADR-0027）：一个目录装下组件的一切（SKILL.md / hooks/ 可选）
 # data 声明（ADR-0026）：private=数据仅本组件挂载；public_write=交换区子目录
 name: caddy
+ingress_environment:
+  CADDY_BIND_IP: "127.0.0.1"
 group: 平台
 desc: 统一入口反向代理
 container: aisystem-caddy-1

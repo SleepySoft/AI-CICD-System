@@ -74,7 +74,8 @@ Agent 行为规范的单一事实源，每个技能一个子目录（含 SKILL.m
   `plugin.yaml`（注册：group/desc/url/container/autostart/critical/driver/data）+
   `setup.yaml`（初始化方案/依赖/仅依赖组件/字段/就绪检查）+ 可选 `SKILL.md`（能力注入，ADR-0025）+
   可选 `hooks/backup.py` / `hooks/deploy.py` / `hooks/initialize.py`；
-  docker 组件另需 `compose.yml` 服务 + `caddy/Caddyfile` 子域名。
+  docker 组件另需 `compose.yml` 服务。旧入口沿用 `caddy/Caddyfile`，新局域网路径入口由组件在
+  `plugin.yaml` 自述 `ingress`。经过子路径验收后才允许从 Nginx 看板发布，见 ADR-0055。
 - **组件能力脚本**（ADR-0027 扩展）：`chronicler/components/<name>/hooks/<能力>.py` 存在即声明能力
   （ADR-0025），核心经 `app/component_exec.py` 按文件名发现并调用（`run_capability`），注入基础键 +
   依赖闭包自述字段（糊化 VAULT: 引用由秘密库解析）+ 容器名变量；脚本以 stdout 末行 JSON 汇报结果。
