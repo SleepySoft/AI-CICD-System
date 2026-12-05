@@ -7,6 +7,7 @@ ingress:
   probe: health_checks/default
   environment:
     OPENPROJECT_HOST__NAME: "{authority}"
+    OPENPROJECT_HTTPS: "{https}"
     OPENPROJECT_RAILS__RELATIVE__URL__ROOT: "{prefix}"
 group: 管理
 desc: 需求管理（requirements profile，独立账号）

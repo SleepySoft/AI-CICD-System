@@ -58,7 +58,8 @@ def main():
         _out({"ok": False, "error": "缺少新密码"}, 2)
     temporary = "--permanent" not in flags
     os.environ["KC_CLI_PASSWORD"] = PASSWORD
-    r = _kcadm("config", "credentials", "--server", "http://localhost:8080",
+    server = "http://localhost:8080" + os.environ.get("KC_HTTP_RELATIVE_PATH", "").rstrip("/")
+    r = _kcadm("config", "credentials", "--server", server,
                "--realm", "master", "--user", ADMIN)
     if r.returncode != 0:
         _out({"ok": False, "error": "Keycloak 管理员认证失败"}, 1)

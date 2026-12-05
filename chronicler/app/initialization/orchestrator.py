@@ -128,6 +128,8 @@ def _hook(name: str, action: str):
                  "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "BASE_DOMAIN"}
     env = {key: value for key, value in os.environ.items() if key.upper() in base_keys | field_keys}
     from ..ingress import compose_environment
+    for dependency in sorted(dependencies - {name}):
+        env.update(compose_environment(get_tool(dependency)))
     env.update(compose_environment(get_tool(name)))
     from ..vault.sync import secret_field_map
     for key in sorted(field_keys & secret_field_map(entries).keys()):

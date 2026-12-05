@@ -75,9 +75,11 @@ class OidcReplayTest(unittest.TestCase):
         from chronicler.app.routers import oidc
         bad = _fake_transport(400, '{"error":"invalid_grant","error_description":"Code not valid"}')
         client = self._client()
+        state = self._valid_state()
+        client.cookies.set(oidc._STATE_COOKIE, state)
         with patch("chronicler.app.routers.oidc.httpx", _fake_httpx(bad)):
             resp = client.get("/api/auth/oidc/callback",
-                              params={"code": "spent", "state": self._valid_state()})
+                              params={"code": "spent", "state": state})
         assert resp.status_code == 401
         assert "重新发起登录" in resp.json()["detail"]
         client.close()
@@ -86,6 +88,12 @@ class OidcReplayTest(unittest.TestCase):
         client = self._client()
         resp = client.get("/api/auth/oidc/callback", params={"code": "x", "state": "forged"})
         assert resp.status_code == 400
+        client.close()
+
+    def test_valid_signed_state_from_another_browser_is_rejected(self):
+        client = self._client()
+        resp = client.get("/api/auth/oidc/callback", params={"code": "x", "state": self._valid_state()})
+        assert resp.status_code == 401
         client.close()
 
 

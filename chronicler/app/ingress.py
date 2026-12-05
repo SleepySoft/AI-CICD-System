@@ -29,7 +29,11 @@ def origin():
     port = int(os.environ.get("LAN_HTTP_PORT", "8088"))
     if not 1 <= port <= 65535:
         raise ValueError("统一入口端口超出范围")
-    return f"http://{ip}" + (f":{port}" if port != 80 else "")
+    scheme = os.environ.get("LAN_SCHEME", "http")
+    if scheme not in {"http", "https"}:
+        raise ValueError("LAN_SCHEME 必须为 http 或 https")
+    standard_port = 443 if scheme == "https" else 80
+    return f"{scheme}://{ip}" + (f":{port}" if port != standard_port else "")
 
 
 def describe(tools):
@@ -68,12 +72,15 @@ def compose_environment(tool):
         return {}
     path = describe([tool])[tool["name"]]["path"] if obj else ""
     parsed = urlsplit(base)
+    if obj and obj.get("https_only") and parsed.scheme != "https":
+        return {}
     fields = (obj or {}).get("environment", {}) | tool.get("ingress_environment", {})
     result = {}
     for key, value in fields.items():
         if not _KEY.fullmatch(key):
             raise ValueError("组件入口环境变量名非法")
         result[key] = value.format(origin=base, authority=parsed.netloc, host=parsed.hostname,
+                                   https="true" if parsed.scheme == "https" else "false",
                                    path=path, prefix=path.rstrip("/"))
     return result
 
@@ -85,16 +92,44 @@ def _location(gateway):
 
 
 def prepare(gateway):
-    if not origin():
+    base = origin()
+    if not base:
         raise ValueError("部署 Nginx 前必须配置局域网 IPv4")
+    environment = {"LAN_SCHEME": urlsplit(base).scheme}
+    if os.environ.get("LAN_SSO_REQUIRED") == "true" and environment["LAN_SCHEME"] != "https":
+        raise ValueError("统一入口认证要求 HTTPS")
+    if environment["LAN_SCHEME"] == "https":
+        directory = os.environ.get("LAN_TLS_DIR")
+        if not directory:
+            raise ValueError("启用 HTTPS 前请设置 LAN_TLS_DIR")
+        cert_dir = validate_external_path(directory, install_root=PROFILE.install_root, label="LAN_TLS_DIR")
+        for filename in ("cert.pem", "key.pem"):
+            path = validate_external_path(cert_dir / filename, install_root=PROFILE.install_root,
+                                          label="TLS 凭据")
+            data_root = Cfg.DATA_ROOT.resolve()
+            if path == data_root or data_root in path.parents or not path.is_file():
+                raise ValueError("TLS 凭据必须存在，且须存放在部署目录和 DATA_ROOT 之外")
+        environment["LAN_TLS_DIR"] = str(cert_dir)
     _location(gateway).parent.mkdir(parents=True, exist_ok=True)
+    return environment
 
 
 def _catalog(tools):
     gateway = next((tool for tool in tools if tool.get("ingress_gateway")), None)
-    if not gateway or not origin():
+    base = origin()
+    if not gateway or not base:
         raise ValueError("请先配置局域网 IPv4 与端口并部署 Nginx 组件")
-    return gateway, describe(tools)
+    allowed = [tool for tool in tools if urlsplit(base).scheme == "https"
+               or not (tool.get("ingress") or {}).get("https_only")]
+    routes = describe(allowed)
+    if os.environ.get("LAN_SSO_REQUIRED", "false") == "true":
+        if urlsplit(base).scheme != "https":
+            raise ValueError("统一入口认证要求 HTTPS")
+        for tool in allowed:
+            route = routes.get(tool["name"])
+            if route and not tool["ingress"].get("identity_provider"):
+                route["auth"] = "admin" if tool.get("visibility") == "admin" else "user"
+    return gateway, routes
 
 
 def _read(path):
@@ -126,12 +161,16 @@ def _render(routes, enabled):
                 '    proxy_pass $route_upstream$route_uri;',
             ]
         security = []
+        if route.get("auth"):
+            security.extend([f"    auth_request /_gateway/auth/{route['auth']};",
+                             "    error_page 401 = @gateway_login;"])
         if route.get("sandbox"):
             security.append('    add_header Content-Security-Policy "sandbox allow-scripts" always;')
         lines.extend([
             f"location = {path.rstrip('/')} {{ return 308 {path}$is_args$args; }}",
             f"location ^~ {path} {{",
             f"    set $route_upstream http://{route['upstream']};",
+            "    set $gateway_upstream_cookie $gateway_without_bootstrap;",
             *forwarding,
             f"    proxy_cookie_path ~^/$ {path};",
             "    proxy_hide_header Service-Worker-Allowed;",
@@ -151,7 +190,13 @@ def status(tools, *, probe=False):
     state = "offline"
     health = {}
     try:
-        with httpx.Client(base_url=origin(), timeout=2, trust_env=False) as client:
+        cert_dir = os.environ.get("LAN_TLS_DIR")
+        ca_file = os.path.join(cert_dir, "ca.pem") if cert_dir else ""
+        verify = True
+        if origin().startswith("https://") and os.path.isfile(ca_file):
+            import ssl
+            verify = ssl.create_default_context(cafile=ca_file)
+        with httpx.Client(base_url=origin(), timeout=2, trust_env=False, verify=verify) as client:
             if client.get("/_gateway/health").text == "ok\n":
                 response = client.get("/_gateway/revision") if revision else None
                 state = "active" if response is None or (

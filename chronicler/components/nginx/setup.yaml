@@ -14,4 +14,17 @@ fields:
     kind: port
     required: true
     default: 8088
+  - key: LAN_SCHEME
+    label: 局域网入口协议
+    kind: text
+    default: http
+    pattern: '^(http|https)$'
+  - key: LAN_TLS_DIR
+    label: 外置 TLS 证书目录
+    kind: path
+  - key: LAN_SSO_REQUIRED
+    label: 使用统一入口认证
+    kind: text
+    default: 'false'
+    pattern: '^(true|false)$'
 readiness: {kind: container-health, timeout_sec: 90}

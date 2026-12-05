@@ -139,7 +139,7 @@ def _compose_up_cmd(tool: dict) -> tuple[list, dict, str | None]:
             env.pop(key, None)  # --env-file 是配置事实源，进程残留不能静默覆盖它。
     from .ingress import compose_environment, prepare
     if tool.get("ingress_gateway"):
-        prepare(tool)
+        env.update(prepare(tool))
     env.update(compose_environment(tool))
     try:
         system_proxies = urllib.request.getproxies()

@@ -2,6 +2,16 @@
 # data 声明（ADR-0026）：private=数据仅本组件挂载；public_write=交换区子目录
 name: keycloak
 ingress_blocked: "需先配置客户端受信的 HTTPS，再验证管理页与 OIDC 回调"
+ingress:
+  path: /sso/
+  port: 8080
+  probe: realms/aisystem
+  https_only: true
+  identity_provider: true
+  environment:
+    KC_HOSTNAME: "{origin}{prefix}"
+    KC_PROXY_HEADERS: "xforwarded"
+    KC_HTTP_RELATIVE_PATH: "{prefix}"
 group: 管理
 desc: 认证中心 / 用户与权限
 url: http://sso.localhost/admin

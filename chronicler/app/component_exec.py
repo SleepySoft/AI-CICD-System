@@ -114,6 +114,8 @@ def _capability_env(name: str) -> dict:
     from .tools import get_tool
     from .ingress import compose_environment
     tool = get_tool(name)
+    for dependency in sorted(closure - {name}):
+        env.update(compose_environment(get_tool(dependency)))
     env.update(compose_environment(tool))
     env["CHRONICLER_COMPONENT_CONTAINER"] = tool.get("container", "")
     for dep in closure - {name}:

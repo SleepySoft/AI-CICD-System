@@ -29,7 +29,8 @@ def kc(args):
 
 
 def configure_oidc_client():
-    kc(["config", "credentials", "--server", "http://localhost:8080", "--realm", "master",
+    server = "http://localhost:8080" + os.environ.get("KC_HTTP_RELATIVE_PATH", "").rstrip("/")
+    kc(["config", "credentials", "--server", server, "--realm", "master",
         "--user", os.environ.get("KEYCLOAK_ADMIN", "admin"),
         "--password", os.environ["KEYCLOAK_ADMIN_PASSWORD"]])
     clients = json.loads(kc(["get", "clients", "-r", "aisystem", "-q", "clientId=gitea"]))
@@ -51,7 +52,8 @@ def configure_oidc_client():
 
 
 def check_oidc_client():
-    kc(["config", "credentials", "--server", "http://localhost:8080", "--realm", "master",
+    server = "http://localhost:8080" + os.environ.get("KC_HTTP_RELATIVE_PATH", "").rstrip("/")
+    kc(["config", "credentials", "--server", server, "--realm", "master",
         "--user", os.environ.get("KEYCLOAK_ADMIN", "admin"),
         "--password", os.environ["KEYCLOAK_ADMIN_PASSWORD"]])
     if not json.loads(kc(["get", "clients", "-r", "aisystem", "-q", "clientId=gitea"])):
@@ -69,22 +71,27 @@ def check():
 def apply():
     configure_oidc_client()
     auth = exec_(["admin", "auth", "list"], check=False)
+    prefix = os.environ.get("KC_HTTP_RELATIVE_PATH", "").rstrip("/")
+    discovery = f"http://keycloak:8080{prefix}/realms/aisystem/.well-known/openid-configuration"
     if "keycloak" not in auth:
         exec_(["admin", "auth", "add-oauth", "--name", "keycloak", "--provider", "openidConnect",
                "--key", "gitea", "--secret", os.environ["OIDC_GITEA_SECRET"],
-               "--auto-discover-url", "http://keycloak:8080/realms/aisystem/.well-known/openid-configuration",
+               "--auto-discover-url", discovery,
                "--group-claim-name", "groups", "--admin-group", "boss"])
     else:
         # 漂移自愈：认证源已存在时以本次注入的秘密为准覆盖（历史事故：占位秘密残留导致 SSO 回调失败）
         m = re.search(r"(?m)^\s*(\d+)\s+keycloak\b", auth)
         if m:
             exec_(["admin", "auth", "update-oauth", "--id", m.group(1),
-                   "--secret", os.environ["OIDC_GITEA_SECRET"]])
+                   "--secret", os.environ["OIDC_GITEA_SECRET"], "--auto-discover-url", discovery])
     username = os.environ.get("GITEA_ADMIN_USER", "gitea_admin")
     if username not in exec_(["admin", "user", "list", "--admin"], check=False):
         exec_(["admin", "user", "create", "--admin", "--username", username,
                "--password", os.environ["GITEA_ADMIN_PASSWORD"],
                "--email", f"{username}@aisystem.local", "--must-change-password=false"])
+    if prefix:
+        # 更新登录源后，Gitea 1.22 进程需要重启才能重新读取 OIDC 发现地址。
+        docker.from_env().containers.get(C).restart(timeout=10)
 
 
 if __name__ == "__main__":

@@ -29,7 +29,8 @@ async def login(body: LoginBody, response: Response):
         # 账号事实源唯一：OIDC 模式下本地密码仅 admin 应急可用
         raise HTTPException(status_code=401, detail="请使用 Keycloak 统一登录（本地密码仅 admin 应急可用）")
     response.set_cookie(Cfg.SESSION_COOKIE, auth.make_session(user["username"]),
-                        max_age=Cfg.SESSION_MAX_AGE, httponly=True, samesite="lax")
+                        max_age=Cfg.SESSION_MAX_AGE, httponly=True, samesite="lax",
+                        secure=Cfg.PUBLIC_URL.startswith("https://"))
     audit(user["username"], "login")
     return {"id": user["id"], "username": user["username"], "role": user["role"]}
 
@@ -43,3 +44,12 @@ async def logout(response: Response):
 @router.get("/me")
 async def me(user: dict = Depends(auth.current_user)):
     return user
+
+
+@router.get("/gateway/{role}", status_code=204)
+def gateway(role: str, user: dict = Depends(auth.current_user)):
+    if Cfg.AUTH_BACKEND != "oidc" or role not in {"user", "admin"}:
+        raise HTTPException(status_code=403)
+    if role == "admin" and user["role"] != "admin":
+        raise HTTPException(status_code=403)
+    return Response(status_code=204)

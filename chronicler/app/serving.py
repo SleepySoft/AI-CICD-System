@@ -47,10 +47,10 @@ def serve(app, host: str, port: int) -> None:
     其余 host 语义与 ``uvicorn.run(host=...)`` 一致。
     """
     if host != "0.0.0.0":
-        uvicorn.run(app, host=host, port=port)
+        uvicorn.run(app, host=host, port=port, access_log=False)
         return
 
-    config = Config(app, host=host, port=port, log_level="info")
+    config = Config(app, host=host, port=port, log_level="info", access_log=False)
     sockets: list[socket.socket] = []
     ipv6_ok = False
     try:

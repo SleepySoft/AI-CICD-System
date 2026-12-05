@@ -69,6 +69,7 @@ class Cfg:
     KC_PUBLIC = os.environ.get("KC_PUBLIC_URL", "http://sso.localhost")  # 浏览器可达
     KC_INTERNAL = os.environ.get("KC_INTERNAL_URL", "http://127.0.0.1")  # 宿主回源（经 Caddy）
     KC_HOST_HEADER = os.environ.get("KC_HOST_HEADER", "sso.localhost")
+    KC_CA_FILE = os.environ.get("KC_CA_FILE", "")
     KC_REALM = os.environ.get("KC_REALM", "aisystem")
     OIDC_CLIENT_ID = os.environ.get("CHRONICLER_OIDC_CLIENT_ID", "chronicler")
     OIDC_CLIENT_SECRET = os.environ.get("CHRONICLER_OIDC_SECRET", "")

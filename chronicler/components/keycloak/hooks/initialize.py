@@ -18,7 +18,8 @@ def run(args):
 
 
 def login():
-    run(["config", "credentials", "--server", "http://localhost:8080", "--realm", "master",
+    server = "http://localhost:8080" + os.environ.get("KC_HTTP_RELATIVE_PATH", "").rstrip("/")
+    run(["config", "credentials", "--server", server, "--realm", "master",
          "--user", os.environ.get("KEYCLOAK_ADMIN", "admin"), "--password",
          os.environ["KEYCLOAK_ADMIN_PASSWORD"]])
 

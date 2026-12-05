@@ -95,6 +95,7 @@
 | ADR-0053 Chronicler 的两条工作主线与 SKILL 接入 | adr/0053-external-agent-skill-integration.md | adr | 已接受 |
 | ADR-0054 数据根与部署目录强制物理分离 | adr/0054-external-data-root.md | adr | 已接受 |
 | ADR-0055 局域网单端口路径入口 | adr/0055-nginx-lan-path-ingress.md | adr | 已接受 |
+| ADR-0056 局域网网关统一认证 | adr/0056-lan-gateway-sso.md | adr | 已接受 |
 | 部署与初始化 | runbooks/deploy.md | runbooks | 生效 |
 | 备份与恢复 | runbooks/backup-restore.md | runbooks | 生效 |
 | 接入新 Agent | runbooks/agent-onboarding.md | runbooks | 生效 |

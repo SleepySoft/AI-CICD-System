@@ -73,7 +73,8 @@ Hyper-V；平台不支持、宿主依赖缺失或权限不足时必须在 `probe
 
 [ADR-0055](../adr/0055-nginx-lan-path-ingress.md) 定义路径发布模式。Chronicler 位于根路径，Jenkins 位于
 `/jenkins/`，MkDocs 位于 `/docs/`，Gitea 位于 `/git/`，OpenProject 位于 `/openproject/`。
-Gitea 的局域网路径接入覆盖本地认证和 HTTP Git，Keycloak 单点登录另行验收。
+HTTPS 模式下可发布位于 `/sso/` 的 Keycloak。网关统一认证与应用原生认证的边界见
+[ADR-0056](../adr/0056-lan-gateway-sso.md)。
 未具备发布条件的组件在反向代理看板显示原因。
 
 ## 3. HOW

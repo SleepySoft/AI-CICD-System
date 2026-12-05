@@ -57,13 +57,22 @@ chronicler/.venv/bin/python -m chronicler setup-recover
 
 部署 MkDocs、Gitea 或 OpenProject 后，在同一页面勾选相应路由。分别验证
 `/docs/` 的正文和样式、`/git/user/login` 的本地登录与 HTTP Git 克隆，以及
-`/openproject/login` 的登录页与静态资源。Gitea 使用的 Keycloak 登录入口留待 HTTPS 和单点登录回调验收。
+`/openproject/login` 的登录页与静态资源。Keycloak 登录按下面的 HTTPS 流程验证。
 
 确认反代可达后，Linux 宿主可把 `CHRONICLER_HOST` 设为 Nginx 容器所用的宿主网关地址，重启后
 `8600` 只接受宿主网关连接。通过 `docker exec aisystem-nginx-1 getent hosts host.docker.internal`
 查看网关地址。反向代理本节使用 HTTP，供可信局域网使用。
 
 回滚单条路由时取消勾选并再次应用。回滚整套入口时停止 Nginx，移除 `LAN_IP` 配置后重启 Chronicler，再用切换前的配置部署 Jenkins。组件数据仍使用原外置数据根。
+
+## 局域网统一认证
+
+1. 先完成 Chronicler 初始化并保留一个本地应急管理员。使用局域网 CA 签发含服务器 IP SAN 的证书，让客户端安装公开的 CA 根证书。把 `cert.pem`、`key.pem` 和 CA 的公开 `ca.pem` 放入外置 TLS 目录。CA 签发私钥单独保存。
+2. 在宿主配置 `LAN_SCHEME=https`、`LAN_TLS_DIR=<绝对路径>`。重建 Nginx、Keycloak 和已发布组件以更新它们的对外网址。单端口保持原值。先发布 `/sso/` 并确认 HTTPS 发现文档的 issuer、授权和令牌地址都包含 `/sso/`。发布前必须更换或停用 realm 模板的演示账号。
+3. 给 Chronicler 注册 OIDC 客户端，精确回调为 `https://<入口>/api/auth/oidc/callback`。配置 `CHRONICLER_PUBLIC_URL`、`CHRONICLER_AUTH_BACKEND=oidc`、`KC_PUBLIC_URL` 和 `KC_INTERNAL_URL`，并通过秘密库配置 `CHRONICLER_OIDC_SECRET`。公开 Keycloak URL 以 `/sso` 结尾。若令牌回源也用公开 HTTPS 地址，设置 `KC_HOST_HEADER=<入口主机和端口>` 和 `KC_CA_FILE=<外置 ca.pem 路径>`。
+4. 先验证 Chronicler 登录，再设置 `LAN_SSO_REQUIRED=true` 并重启 Chronicler。用管理员账号重新应用原路由清单。切换前保留一份旧清单用于回滚。匿名浏览器应被引导登录，登录后可以访问已发布组件。Gitea 应复用同一浏览器中的 Keycloak 会话。入口认证不会替代 OpenProject 的应用账号。
+
+回滚时将 `LAN_SSO_REQUIRED` 设置为 `false`，重启 Chronicler 并重新应用路由，让网关恢复为组件原有认证。保留服务器证书和客户端信任。
 
 ## 二、旧脚本过渡路径（暂保留）
 

@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 CONTAINER = os.environ.get("CHRONICLER_COMPONENT_CONTAINER", "aisystem-keycloak-1")
 ADMIN = os.environ.get("KEYCLOAK_ADMIN", "admin")
@@ -31,7 +32,8 @@ def _out(payload: dict, code: int = 0):
 
 
 def _login():
-    r = _kcadm("config", "credentials", "--server", "http://localhost:8080",
+    server = "http://localhost:8080" + os.environ.get("KC_HTTP_RELATIVE_PATH", "").rstrip("/")
+    r = _kcadm("config", "credentials", "--server", server,
                "--realm", "master", "--user", ADMIN, "--password", PASSWORD)
     if r.returncode != 0:
         _out({"ok": False, "error": "Keycloak 管理员认证失败"}, 1)
@@ -87,7 +89,7 @@ def _upsert_client(client_id: str, secret: str, base_url: str, callback_path: st
               "publicClient": False, "standardFlowEnabled": True,
               "directAccessGrantsEnabled": False, "secret": secret,
               "redirectUris": [base + callback_path, base + "/*"],
-              "webOrigins": [base],
+              "webOrigins": [f"{urlsplit(base).scheme}://{urlsplit(base).netloc}"],
               "attributes": {"post.logout.redirect.uris": base + "/*"}}
     existing = _client_uuid(client_id)
     if existing:

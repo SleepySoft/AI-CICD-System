@@ -36,6 +36,22 @@ def test_route_conflicts_and_reserved_prefixes_are_rejected():
             ingress.describe(entries)
 
 
+def test_gateway_sso_requires_tls_and_leaves_identity_provider_unguarded():
+    identity = {"name": "identity", "ingress": {"path": "/sso/", "port": 8080,
+                                             "https_only": True, "identity_provider": True}}
+    with patch.dict(os.environ, {"LAN_IP": "192.168.50.240", "LAN_SCHEME": "http",
+                                 "LAN_SSO_REQUIRED": "true"}):
+        with pytest.raises(ValueError, match="HTTPS"):
+            ingress._catalog([GATEWAY, identity, APP])
+    with patch.dict(os.environ, {"LAN_IP": "192.168.50.240", "LAN_SCHEME": "https",
+                                 "LAN_SSO_REQUIRED": "true"}):
+        _, routes = ingress._catalog([GATEWAY, identity, APP])
+        assert "auth" not in routes["identity"]
+        assert routes["example"]["auth"] == "user"
+        config, _ = ingress._render(routes, list(routes))
+        assert config.count("auth_request /_gateway/auth/user") == 1
+
+
 def test_proxy_strips_only_declared_prefix_and_sandboxes_document_pages():
     root = Path(__file__).resolve().parents[1] / "components"
     import yaml
