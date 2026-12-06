@@ -153,7 +153,11 @@ async function viewTools() {
   try { tools = await api("/api/tools"); netDot(true); } catch (e) { netDot(false); }
   const isAdmin = user?.role === "admin";
   if (version !== renderVersion || targetTab !== tab || !user) return;
-  view.innerHTML = "<div class='group-title'>组件状态</div>" + (tools.length ? "" : "<p class='muted'>暂无组件</p>") +
+  view.innerHTML = "<div class='group-title'>组件状态</div>" +
+    (isAdmin ? '<a class="btn" href="/setup">配置与部署</a>' : "") +
+    (tools.some(t => t.driver === "docker" && t.status === "unknown") ?
+      '<p class="muted">无法读取 Docker 状态，请检查 Docker 服务及 Chronicler 进程访问 Docker socket 的权限。</p>' : "") +
+    (tools.length ? "" : "<p class='muted'>暂无组件</p>") +
     tools.map(t => `
       <div class="card">
         <div class="row">
@@ -165,6 +169,8 @@ async function viewTools() {
         <div class="row">
           ${t.url ? `<a class="btn" style="text-decoration:none" href="${esc(t.url)}" target="_blank">打开</a>` : ""}
           ${isAdmin && t.driver === "docker" && t.status === "absent" ? `<button class="btn primary" data-act="deploy" data-n="${esc(t.name)}">部署</button>` : ""}
+          ${isAdmin && t.driver === "docker" && t.status === "unknown" ? '<button class="btn" disabled>部署</button>' : ""}
+          ${isAdmin && t.setup_configurable ? `<a class="btn" href="/setup?component=${esc(encodeURIComponent(t.name))}">${t.status === "absent" ? "配置并部署" : "重新配置"}</a>` : ""}
           ${isAdmin && t.driver === "docker" && t.status === "stopped" ? `<button class="btn primary" data-act="start" data-n="${esc(t.name)}">启动</button>` : ""}
           ${isAdmin && t.driver === "docker" && t.status === "running" ? `<button class="btn warn" data-act="stop" data-n="${esc(t.name)}">停止</button>` : ""}
         </div>

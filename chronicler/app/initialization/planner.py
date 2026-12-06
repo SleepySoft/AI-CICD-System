@@ -56,7 +56,7 @@ def _toposort(selected: set, entries: dict) -> list[str]:
 
 
 def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
-          secret_presence: dict | None = None) -> dict:
+          secret_presence: dict | None = None, *, create_admin: bool = True) -> dict:
     values = dict(values)
     values["DATA_ROOT"] = config_store.normalize_data_root(values.get("DATA_ROOT", ""))
     entries = catalog.load()
@@ -81,8 +81,9 @@ def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
                 raise PlanError(field.get("validation_message") or
                                 f"配置格式无效：{field.get('label') or field['key']}")
     order = _toposort(selected, entries)
-    actions = [{"component": "", "phase": "persist", "label": "保存基础配置"},
-               {"component": "", "phase": "admin", "label": "创建本地恢复管理员"}]
+    actions = [{"component": "", "phase": "persist", "label": "保存基础配置"}]
+    if create_admin:
+        actions.append({"component": "", "phase": "admin", "label": "创建本地恢复管理员"})
     for name in order:
         for phase in ("deploy", "ready", "configure", "verify"):
             actions.append({"component": name, "phase": phase, "label": f"{name}: {phase}"})

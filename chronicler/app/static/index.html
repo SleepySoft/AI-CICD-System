@@ -87,7 +87,12 @@
         <el-tab-pane label="首页" name="home">
           <div style="margin-bottom: 8px">
             <el-button size="small" @click="loadTools" :loading="loadingTools">刷新状态</el-button>
+            <el-button v-if="isAdmin" size="small" tag="a" href="/setup">配置与部署</el-button>
           </div>
+          <el-alert v-if="tools.some(t => t.driver === 'docker' && t.status === 'unknown')"
+            type="warning" show-icon :closable="false" style="margin-bottom:10px"
+            title="无法读取 Docker 状态"
+            description="请检查 Docker 服务及 Chronicler 进程访问 Docker socket 的权限。恢复访问后可直接部署或启停组件。"></el-alert>
           <div v-for="(items, group) in groupedTools" :key="group">
             <div class="group-title">{{ group }}</div>
             <el-row :gutter="14">
@@ -108,10 +113,13 @@
                     :type="a.danger ? 'danger' : 'primary'" plain @click="openToolAction(t,a)">{{ a.label }}</el-button>
                   <template v-if="isAdmin && t.driver==='docker'">
                     <el-button v-if="t.status==='absent'" size="small" type="primary" plain @click="ctlTool(t,'deploy')">部署</el-button>
+                    <el-button v-if="t.status==='unknown'" size="small" disabled>部署</el-button>
                     <el-button v-if="t.status==='stopped'" size="small" type="success" plain @click="ctlTool(t,'start')">启动</el-button>
                     <el-button v-if="t.status==='running'" size="small" type="warning" plain @click="ctlTool(t,'stop')">停止</el-button>
                     <el-button v-if="t.status==='running'" size="small" plain @click="ctlTool(t,'restart')">重启</el-button>
                   </template>
+                  <el-button v-if="isAdmin && t.setup_configurable" size="small" type="primary" plain
+                    tag="a" :href="'/setup?component=' + encodeURIComponent(t.name)">{{ t.status === 'absent' ? '配置并部署' : '重新配置' }}</el-button>
                 </div>
               </el-col>
             </el-row>

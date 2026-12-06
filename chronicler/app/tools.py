@@ -394,7 +394,11 @@ def container_status(name: str | None) -> str:
 
 def list_tools(user: dict) -> list[dict]:
     from . import ingress
+    from .initialization import catalog
+
     all_tools = load_tools()
+    setup_entries = catalog.load() if user["role"] == "admin" else {}
+    platform = catalog.current_platform()
     published = {}
     try:
         gateway = ingress.status(all_tools)
@@ -410,7 +414,12 @@ def list_tools(user: dict) -> list[dict]:
         item = dict(t)
         if os.environ.get("LAN_IP") and item.get("url"):
             item["url"] = published.get(t["name"], "")
-        out.append({**item, "status": container_status(t.get("container"))})
+        setup_entry = setup_entries.get(t["name"], {})
+        setup = setup_entry.get("component", {})
+        configurable = (not setup_entry.get("error") and not setup.get("dependency_only")
+                        and platform in setup.get("platforms", []))
+        out.append({**item, "status": container_status(t.get("container")),
+                    "setup_configurable": configurable})
     return out
 
 

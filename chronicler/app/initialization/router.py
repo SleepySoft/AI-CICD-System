@@ -131,7 +131,8 @@ async def make_plan(user=Depends(security.require_setup_session)):
             for field in entries[name]["component"].get("fields", []):
                 if field.get("required") and field.get("kind") == "secret" and not secret_presence.get(field["key"]):
                     missing.append(field.get("label") or field["key"])
-        if not secret_presence.get("INIT_ADMIN_PASSWORD"):
+        create_admin = user["role"] == "bootstrap"
+        if create_admin and not secret_presence.get("INIT_ADMIN_PASSWORD"):
             missing.append("本地恢复管理员密码")
         if not secret_presence.get("CHRONICLER_SECRET"):
             missing.append("Chronicler 会话密钥")
@@ -142,7 +143,7 @@ async def make_plan(user=Depends(security.require_setup_session)):
         if blocked:
             raise ValueError("；".join(item["message"] for item in blocked))
         result = planner.build(draft["profile"], draft["selections"], draft["values"], draft["revision"],
-                       secret_presence)
+                               secret_presence, create_admin=create_admin)
         return orchestrator.save_plan(result)
     except (planner.PlanError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))

@@ -163,7 +163,6 @@ def _run_action(run_id: int, plan: dict, component: str, phase: str):
     entries = catalog.load()
     if phase == "persist":
         config_store.persist(plan["values"], entries)
-        _ensure_admin()
     elif phase == "admin":
         _ensure_admin()
     elif phase == "deploy":
@@ -227,7 +226,8 @@ def _block_component(run_id: int, name: str, reason: str):
 def _run(run_id: int, plan: dict):
     try:
         _execute_step(run_id, plan, _step(run_id, "", "persist"))
-        _execute_step(run_id, plan, _step(run_id, "", "admin"))
+        if admin_step := _step(run_id, "", "admin"):
+            _execute_step(run_id, plan, admin_step)
 
         dependencies = {item["name"]: set(item["depends_on"]) for item in plan["components"]}
         pending, completed, failed = set(dependencies), set(), set()

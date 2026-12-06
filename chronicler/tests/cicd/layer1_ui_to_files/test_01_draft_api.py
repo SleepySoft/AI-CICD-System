@@ -40,6 +40,29 @@ def test_draft_requires_bootstrap_session(plain_client):
     assert plain_client.get("/api/setup/catalog").status_code == 200  # 目录本身是公开的
 
 
+def test_admin_can_plan_component_reconfiguration_without_bootstrap_password(
+        plain_client, sandbox, docker_ok, monkeypatch):
+    from chronicler.app import auth
+
+    sandbox.component("demo", profiles=["custom"])
+    store.execute("UPDATE installation SET bootstrap_closed_at=1 WHERE id=1")
+    monkeypatch.setattr(auth, "current_user",
+                        lambda request: {"role": "admin", "username": "operator"})
+
+    saved = plain_client.put("/api/setup/draft", json={
+        "stage": "plan", "profile": "custom", "selections": ["demo"],
+        "values": {}, "secrets": {"CHRONICLER_SECRET": "session-secret-for-test"},
+    })
+    assert saved.status_code == 200
+    assert not saved.json()["secrets"].get("INIT_ADMIN_PASSWORD")
+
+    response = plain_client.post("/api/setup/plan")
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    assert [item["name"] for item in plan["components"]] == ["demo"]
+    assert "admin" not in {step["phase"] for step in plan["actions"]}
+
+
 def test_bootstrap_code_is_single_use(plain_client, sandbox):
     from chronicler.app.initialization import security
 
