@@ -1,4 +1,6 @@
 """Chronicler supervisor 应用工厂（normal/bootstrap/repair）。"""
+import os
+import secrets
 import threading
 import uuid
 from pathlib import Path
@@ -109,6 +111,7 @@ def _create_app(mode: str) -> FastAPI:
     db.init()
 
     from .vault.sync import EnvConflict
+    vault_ready = False
     try:  # ADR-0045：存量明文 .env 自动迁移——导入秘密库后糊化（锁定时跳过）
         from .initialization import catalog as _catalog
         from .vault import sync as _vault_sync
@@ -117,12 +120,16 @@ def _create_app(mode: str) -> FastAPI:
         # 糊化后 Chronicler 自身秘密（会话密钥/OIDC 密钥）从秘密库解析进进程
         with stage("runtime.session_secrets"):
             _vault_sync.apply_chronicler_secrets()
+        vault_ready = True
     except EnvConflict:
         raise  # 不允许旧 .env 值随自启部署覆盖秘密库事实源。
     except Exception:  # noqa: BLE001 锁定仍允许管理员进入解锁页
         record("runtime.initialize_degraded", result="failed", reason="secret-initialization-failed")
-        import traceback
-        traceback.print_exc()
+        from . import auth
+        from .routers import oidc
+        Cfg.SESSION_SECRET = secrets.token_urlsafe(48)
+        auth.refresh_signer()
+        oidc.refresh_serializer()
 
     from .tasks import backfill_preset_tasks, start_scheduler
     with stage("runtime.task_backfill"):
@@ -138,6 +145,11 @@ def _create_app(mode: str) -> FastAPI:
 
     @app.on_event("startup")
     def _autostart_boot():
+        if not vault_ready or os.environ.get("CHRONICLER_SKIP_COMPONENT_AUTOSTART") == "1":
+            with scope(**startup_context):
+                record("runtime.components_autostart", result="skipped",
+                       reason="vault-unavailable" if not vault_ready else "startup-override")
+            return
         from .tools import autostart_boot
         def boot():
             with scope(**{**startup_context, "source": "runtime-autostart"}):

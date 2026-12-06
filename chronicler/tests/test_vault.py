@@ -349,6 +349,29 @@ class VaultTest(unittest.TestCase):
         self.assertEqual(target.read_text(encoding="utf-8"), "GITEA_ADMIN_PASSWORD=stale-env-value\n")
         self.assertEqual(store.decrypt_value(store.find("gitea", "GITEA_ADMIN_PASSWORD")), b"vault-original")
 
+    def test_locked_vault_uses_process_local_signer_and_skips_autostart(self):
+        from chronicler.app.main import create_app
+        from chronicler.app.routers import oidc
+        from chronicler.app.vault import store
+
+        store.upsert("text", "CHRONICLER_SECRET", "infra", b"persisted-signing-key", "test")
+        (self.root / ".env").write_text(
+            "CHRONICLER_SECRET=VAULT:infra/CHRONICLER_SECRET\n", encoding="utf-8")
+        (self.secrets_dir / "master.key").unlink()
+        with patch.object(Cfg, "SESSION_SECRET", "test-startup-placeholder"), \
+             patch.object(auth, "_signer", auth._signer), patch.object(oidc, "_state", oidc._state), \
+             patch("chronicler.app.tasks.start_scheduler"), \
+             patch("chronicler.app.tools.autostart_boot") as autostart:
+            auth.refresh_signer()
+            previous = auth.make_session("admin")
+            with TestClient(create_app("normal")) as client:
+                self.assertIsNone(auth.read_session(previous))
+                logged_in = client.post("/api/auth/login", json={"username": "admin", "password": "x"})
+                self.assertEqual(200, logged_in.status_code)
+                self.assertTrue(client.get("/api/vault/status").json()["locked"])
+            autostart.assert_not_called()
+        self.assertFalse((self.secrets_dir / "master.key").exists())
+
     def test_force_env_import_cannot_replace_critical_key_or_apply_partial_batch(self):
         from types import SimpleNamespace
         from chronicler.app.vault import sync, store
