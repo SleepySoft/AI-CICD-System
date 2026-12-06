@@ -270,18 +270,38 @@ class InitializationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "配置已变化"):
             orchestrator.create_run(saved["id"])
 
-    def test_initial_preflight_defers_component_ports(self):
+    def test_initial_preflight_defers_docker_and_component_ports(self):
         draft = {"profile": "recommended", "selections": [], "values": {}}
-        with patch.object(preflight, "port_checks", return_value=[
+        with patch.object(preflight, "_check_docker") as docker_check, \
+             patch.object(preflight, "port_checks", return_value=[
             {"name": "端口 2222", "status": "block", "message": "端口不可用"}
         ]) as mocked:
             initial = preflight.run(draft)
+            docker_check.assert_not_called()
             mocked.assert_not_called()
             self.assertTrue(initial["ok"])
 
             planned = preflight.run(draft, check_ports=True)
+            docker_check.assert_not_called()
             mocked.assert_called_once()
             self.assertFalse(planned["ok"])
+
+    def test_docker_permission_blocks_only_container_deployment(self):
+        tools = [{"name": "native", "driver": "external"}, {"name": "container", "driver": "docker"}]
+        draft = {"profile": "custom", "selections": ["native"], "values": {}}
+        wrapped = preflight.docker.errors.DockerException("Connection aborted: PermissionError(13)")
+        with patch.object(preflight, "load_tools", return_value=tools), \
+             patch.object(preflight.docker, "from_env", side_effect=wrapped) as docker_client, \
+             patch.object(preflight.shutil, "which", return_value=None):
+            result = preflight.run(draft, require_docker=preflight.requires_docker({"native"}))
+            self.assertTrue(result["ok"])
+            docker_client.assert_not_called()
+
+            result = preflight.run(draft, require_docker=preflight.requires_docker({"native", "container"}))
+        self.assertFalse(result["ok"])
+        check = next(item for item in result["checks"] if item["name"] == "Docker")
+        self.assertEqual("block", check["status"])
+        self.assertIn("没有访问 Docker 的权限", check["message"])
 
     def test_windows_excluded_port_identifies_component_field(self):
         self.component("service", fields=[{

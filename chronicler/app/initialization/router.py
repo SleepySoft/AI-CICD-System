@@ -170,7 +170,8 @@ async def make_plan(user=Depends(security.require_setup_session)):
             raise ValueError("请填写登录密码或访问口令：" + "、".join(missing))
         if create_admin and len(config_store.get_secret("INIT_ADMIN_PASSWORD")) < 8:
             raise ValueError("本地恢复管理员密码至少 8 位")
-        readiness = preflight_checks.run(draft, require_docker=bool(selected), check_ports=True)
+        readiness = preflight_checks.run(draft, require_docker=preflight_checks.requires_docker(selected),
+                                         check_ports=True)
         blocked = [item for item in readiness["checks"] if item["status"] == "block"]
         if blocked:
             raise ValueError("；".join(item["message"] for item in blocked))
@@ -261,7 +262,8 @@ async def execute_plan(plan_id: int, user=Depends(security.require_setup_session
     try:
         draft = store.get_draft()
         selected, _ = planner._selected(draft["profile"], draft["selections"], catalog.load())
-        check = preflight_checks.run(draft, require_docker=bool(selected), check_ports=True)
+        check = preflight_checks.run(draft, require_docker=preflight_checks.requires_docker(selected),
+                                     check_ports=True)
         blocked = [item for item in check["checks"] if item["status"] == "block"]
         if blocked:
             raise ValueError("执行前环境复核失败：" + "；".join(item["message"] for item in blocked))

@@ -203,15 +203,28 @@ def port_checks(draft: dict, entries: dict | None = None) -> list[dict]:
     return checks
 
 
-def run(draft: dict, require_docker: bool = False, check_ports: bool = False) -> dict:
+def requires_docker(selected: set[str]) -> bool:
+    return bool(selected) and any(tool["name"] in selected and tool["driver"] == "docker"
+                                  for tool in load_tools())
+
+
+def _check_docker() -> list[dict]:
     checks = []
     try:
         client = docker.from_env()
-        version = client.version().get("Version", "unknown")
+        try:
+            version = client.version().get("Version", "unknown")
+        finally:
+            client.close()
         checks.append({"name": "Docker", "status": "pass", "message": f"Docker {version} 可用"})
-    except Exception as exc:
-        checks.append({"name": "Docker", "status": "block" if require_docker else "warn",
-                       "message": f"Docker 不可用；请启动 Docker Desktop 或 dockerd 后重试（{exc}）"})
+    except (OSError, docker.errors.DockerException) as exc:
+        detail = str(exc).lower()
+        if isinstance(exc, PermissionError) or "permission denied" in detail or "permissionerror" in detail:
+            message = ("所选组件需要 Docker。Chronicler 进程没有访问 Docker 的权限；"
+                       "Linux 上请检查 Docker socket 的权限和服务进程的用户组。")
+        else:
+            message = "所选组件需要 Docker。Chronicler 无法连接 Docker 服务，请检查 Docker 是否已启动。"
+        checks.append({"name": "Docker", "status": "block", "message": message})
 
     executable = shutil.which("docker")
     if executable:
@@ -223,12 +236,16 @@ def run(draft: dict, require_docker: bool = False, check_ports: bool = False) ->
             checks.append({"name": "Docker Compose", "status": "pass",
                            "message": f"Compose {result.stdout.strip()} 可用"})
         except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-            checks.append({"name": "Docker Compose", "status": "block" if require_docker else "warn",
+            checks.append({"name": "Docker Compose", "status": "block",
                            "message": f"Compose 不可用；请安装 Docker Compose v2（{exc}）"})
     else:
-        checks.append({"name": "Docker Compose", "status": "block" if require_docker else "warn",
+        checks.append({"name": "Docker Compose", "status": "block",
                        "message": "找不到 docker 命令；请安装 Docker Desktop 或 Docker Engine + Compose v2"})
+    return checks
 
+
+def run(draft: dict, require_docker: bool = False, check_ports: bool = False) -> dict:
+    checks = _check_docker() if require_docker else []
     checks.append(_check_dir("安装目录", PROFILE.install_root))
     try:
         from .config_store import normalize_data_root
