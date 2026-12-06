@@ -6,10 +6,29 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from fastapi import HTTPException
+
 from chronicler.app import tools
 
 
 class SecretDeploymentTest(unittest.TestCase):
+    def test_deploy_requires_wizard_for_components_with_setup(self):
+        from chronicler.app.initialization import catalog
+
+        with patch.object(tools, "get_tool", side_effect=lambda name: {"name": name}), \
+             patch.object(catalog, "load", return_value={"gitea": {}, "postgres": {}}), \
+             patch.object(tools, "start_deploy") as deploy:
+            for name in ("gitea", "postgres"):
+                with self.subTest(component=name), self.assertRaises(HTTPException) as failed:
+                    tools.control_tool(name, "deploy")
+                self.assertEqual(409, failed.exception.status_code)
+                self.assertIn("向导", failed.exception.detail)
+            deploy.assert_not_called()
+
+            result = tools.control_tool("legacy", "deploy")
+            self.assertEqual("async", result["via"])
+            deploy.assert_called_once_with({"name": "legacy"})
+
     def test_compose_scrubs_stale_interpolation_but_keeps_explicit_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -168,12 +168,13 @@ async function viewTools() {
         <div class="muted" style="margin:4px 0 8px">${esc(t.name)} · ${{ running: "运行中", stopped: "已停止", absent: "未部署", unknown: "未知" }[t.status] || esc(t.status)}</div>
         <div class="row">
           ${t.url ? `<a class="btn" style="text-decoration:none" href="${esc(t.url)}" target="_blank">打开</a>` : ""}
-          ${isAdmin && t.driver === "docker" && t.status === "absent" ? `<button class="btn primary" data-act="deploy" data-n="${esc(t.name)}">部署</button>` : ""}
-          ${isAdmin && t.driver === "docker" && t.status === "unknown" ? '<button class="btn" disabled>部署</button>' : ""}
-          ${isAdmin && t.setup_configurable ? `<a class="btn" href="/setup?component=${esc(encodeURIComponent(t.name))}">${t.status === "absent" ? "配置并部署" : "重新配置"}</a>` : ""}
+          ${isAdmin && t.driver === "docker" && !t.setup_declared && t.status === "absent" ? `<button class="btn primary" data-act="deploy" data-n="${esc(t.name)}">部署</button>` : ""}
+          ${isAdmin && t.driver === "docker" && !t.setup_declared && t.status === "unknown" ? '<button class="btn" disabled>部署</button>' : ""}
+          ${isAdmin && t.setup_configurable ? `<a class="btn" href="/setup?component=${esc(encodeURIComponent(t.name))}">${["absent", "unknown"].includes(t.status) ? "配置并部署" : "重新配置"}</a>` : ""}
           ${isAdmin && t.driver === "docker" && t.status === "stopped" ? `<button class="btn primary" data-act="start" data-n="${esc(t.name)}">启动</button>` : ""}
           ${isAdmin && t.driver === "docker" && t.status === "running" ? `<button class="btn warn" data-act="stop" data-n="${esc(t.name)}">停止</button>` : ""}
         </div>
+        ${isAdmin && t.status === "absent" && t.setup_block_reason ? `<p class="muted">${esc(t.setup_block_reason)}</p>` : ""}
       </div>`).join("");
   view.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", async () => {
     b.disabled = true;

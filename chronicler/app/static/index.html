@@ -112,14 +112,15 @@
                   <el-button v-for="a in (t.actions || [])" :key="a.id" size="small"
                     :type="a.danger ? 'danger' : 'primary'" plain @click="openToolAction(t,a)">{{ a.label }}</el-button>
                   <template v-if="isAdmin && t.driver==='docker'">
-                    <el-button v-if="t.status==='absent'" size="small" type="primary" plain @click="ctlTool(t,'deploy')">部署</el-button>
-                    <el-button v-if="t.status==='unknown'" size="small" disabled>部署</el-button>
+                    <el-button v-if="!t.setup_declared && t.status==='absent'" size="small" type="primary" plain @click="ctlTool(t,'deploy')">部署</el-button>
+                    <el-button v-if="!t.setup_declared && t.status==='unknown'" size="small" disabled>部署</el-button>
                     <el-button v-if="t.status==='stopped'" size="small" type="success" plain @click="ctlTool(t,'start')">启动</el-button>
                     <el-button v-if="t.status==='running'" size="small" type="warning" plain @click="ctlTool(t,'stop')">停止</el-button>
                     <el-button v-if="t.status==='running'" size="small" plain @click="ctlTool(t,'restart')">重启</el-button>
                   </template>
                   <el-button v-if="isAdmin && t.setup_configurable" size="small" type="primary" plain
-                    tag="a" :href="'/setup?component=' + encodeURIComponent(t.name)">{{ t.status === 'absent' ? '配置并部署' : '重新配置' }}</el-button>
+                    tag="a" :href="'/setup?component=' + encodeURIComponent(t.name)">{{ ['absent', 'unknown'].includes(t.status) ? '配置并部署' : '重新配置' }}</el-button>
+                  <p v-if="isAdmin && t.status==='absent' && t.setup_block_reason" class="tool-desc">{{ t.setup_block_reason }}</p>
                 </div>
               </el-col>
             </el-row>

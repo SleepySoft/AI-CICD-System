@@ -416,10 +416,18 @@ def list_tools(user: dict) -> list[dict]:
             item["url"] = published.get(t["name"], "")
         setup_entry = setup_entries.get(t["name"], {})
         setup = setup_entry.get("component", {})
-        configurable = (not setup_entry.get("error") and not setup.get("dependency_only")
-                        and platform in setup.get("platforms", []))
+        setup_block_reason = ""
+        if setup_entry:
+            if setup_entry.get("error"):
+                setup_block_reason = "组件配置声明有误，请检查 setup.yaml"
+            elif setup.get("dependency_only"):
+                setup_block_reason = "选择依赖它的组件时，会自动加入部署计划"
+            elif platform not in setup.get("platforms", []):
+                setup_block_reason = "组件暂不支持当前平台"
         out.append({**item, "status": container_status(t.get("container")),
-                    "setup_configurable": configurable})
+                    "setup_declared": bool(setup_entry),
+                    "setup_configurable": bool(setup_entry) and not setup_block_reason,
+                    "setup_block_reason": setup_block_reason})
     return out
 
 
@@ -501,6 +509,9 @@ def _get_container(tool: dict):
 def control_tool(name: str, action: str) -> dict:
     tool = get_tool(name)
     if action == "deploy":
+        from .initialization import catalog
+        if name in catalog.load():
+            raise HTTPException(status_code=409, detail="请打开「配置与部署」向导，选择组件、填写配置并确认计划。")
         start_deploy(tool)  # 异步：前端轮询 deploy-log 看实时进度
         return {"ok": True, "name": name, "action": action, "via": "async"}
     c = _get_container(tool)
