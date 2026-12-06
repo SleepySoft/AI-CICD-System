@@ -16,6 +16,7 @@ async function boot() {
     try {
       state.draft = {...state.draft, ...await api('/api/setup/draft')};
       state.lanOrigin = state.draft.lan_origin;
+      state.savedPorts = state.draft.port_values;
     } catch (error) {
       if (state.status.closed) throw Error('请先从 Chronicler 首页登录管理员账号，再打开部署配置向导。');
       throw error;
@@ -42,7 +43,7 @@ async function boot() {
   }
 }
 function nav(){const ol=$('#steps');ol.innerHTML=stages.map((x,i)=>`<li data-num="${i+1}" class="${i===state.step?'active':i<state.step?'done':''}">${x[1]}</li>`).join('');const back=$('#back');back.style.visibility=state.step===0||state.step>=6?'hidden':'visible';back.disabled=state.busy||!state.ready;$('#eyebrow').textContent=`步骤 ${state.step+1} / ${stages.length}`;$('#title').textContent=stages[state.step][1];$('#mode').textContent=state.status?.closed?'管理员设置中心':'首次设置'}
-function render(){nav();const content=$('#content'),f=[welcome,preflight,profile,config,components,plan,execute,complete][state.step];content.classList.toggle('busy',state.busy);content.setAttribute('aria-busy',String(state.busy));content.innerHTML=f();const next=$('#next');next.style.display=state.step>=6?'none':'block';next.disabled=state.busy||!state.ready;next.textContent=state.busy?'处理中…':state.step===1&&state.preflight&&!state.preflight.ok?'重新检查':['开始检查','选择方案','继续配置','配置组件','生成计划','确认并执行'][state.step]||'继续';bind()}
+function render(){nav();const content=$('#content'),f=[welcome,preflight,profile,config,components,plan,execute,complete][state.step];content.classList.toggle('busy',state.busy);content.setAttribute('aria-busy',String(state.busy));content.innerHTML=f();const next=$('#next');next.style.display=state.step>=6?'none':'block';next.disabled=state.busy||!state.ready;next.textContent=state.busy?'处理中…':state.step===1&&state.preflight&&!state.preflight.ok?'重新检查':['开始检查','选择方案','继续配置','配置组件','生成计划','确认并执行'][state.step]||'继续';bind();bindPortPreview()}
 function showBusy(){state.busy=true;const next=$('#next'),content=$('#content');next.disabled=true;next.textContent=state.step===1?'检查中…':'处理中…';$('#back').disabled=true;content.classList.add('busy');content.setAttribute('aria-busy','true')}
 function welcome(){return `<div class="hero"><div class="symbol">◈</div><h2>用一个向导完成整套环境</h2><p class="lead" style="margin:auto">Chronicler 会先检查当前电脑，再让你选择需要的能力。任何实际变更都会先生成计划供确认；部署中断后可以继续。</p><div class="grid"><div class="card"><h3>安全配置</h3><p>秘密不会显示在计划、日志或诊断信息中。</p></div><div class="card"><h3>批量部署</h3><p>自动解析组件依赖，按正确顺序启动并检查。</p></div><div class="card"><h3>随时恢复</h3><p>每一步都会记录，刷新页面不会丢失进度。</p></div></div></div>`}
 function preflight(){if(!state.preflight)return `<div class="hero"><h2>准备检查运行环境</h2><p class="lead" style="margin:auto">将检查 Docker、数据目录和组件声明，不会修改系统。</p></div>`;return `<p class="lead">阻塞项必须修复后才能继续；警告项不会阻止生成计划。</p>${state.preflight.checks.map(x=>`<div class="check ${x.status}"><i>${x.status==='pass'?'✓':x.status==='warn'?'!':'×'}</i><div><b>${esc(x.name)}</b><div class="muted">${esc(x.message)}</div></div></div>`).join('')}`}
@@ -82,7 +83,11 @@ const secretTypes={password:'账号密码','client-secret':'应用间认证秘�
 function components() {
   const list = selectedComponents();
   if (!list.length) return '<div class="hero"><h2>无需附加组件配置</h2></div>';
-  return list.map(component => {
+  const portPreview = list.some(component => component.fields?.some(field => field.kind === 'port'))
+    ? `<div class="card"><b>宿主端口预检</b>
+      <button class="secondary" type="button" id="check-ports">重新检查</button>
+      <p class="muted" id="port-preview-status" role="status"></p></div>` : '';
+  return portPreview + list.map(component => {
     const fields = component.fields || [];
     const inputs = fields.filter(field => field.secret_input !== 'auto');
     const automatic = fields.filter(field => field.secret_input === 'auto');
@@ -99,7 +104,56 @@ function components() {
       ${details}`;
   }).join('');
 }
-function fieldHtml(f){const isSecret=f.kind==='secret',attr=isSecret?'data-secret':'data-value',configured=state.draft.secrets?.[f.key],risk=rotationRisks[f.rotation_risk]||['',''];const badges=isSecret?`<span class="tag">${esc(secretTypes[f.secret_type]||'秘密')}</span><span class="tag ${risk[1]}">${esc(risk[0])}</span>`:'';return `<div><label>${esc(f.label||f.key)}${f.required?' *':''} ${badges}</label><input ${attr}="${f.key}" data-label="${esc(f.label||f.key)}" type="${isSecret?'password':f.kind==='integer'||f.kind==='port'?'number':'text'}" value="${isSecret?esc(state.pendingSecrets[f.key]??''):esc(state.draft.values?.[f.key]??f.default??'')}" placeholder="${configured?'已设置；留空保持':isSecret?'输入密码或点击生成':'请输入'}" ${f.required && !(isSecret && configured)?'required':''} ${f.pattern?`pattern="${esc(f.pattern)}"`:''} ${f.min!==undefined?`min="${esc(f.min)}"`:''} ${f.max!==undefined?`max="${esc(f.max)}"`:''}>${isSecret?`<button class="secondary generate" data-target="${f.key}" data-length="${f.generate_length}" data-generate="${esc(f.generate||'token')}" style="margin-top:7px">自动生成 ${f.generate_length} 位</button> <button class="secondary reveal" data-target="${f.key}" style="margin-top:7px">显示</button>`:''}<div class="muted">${esc(f.help||'')}</div></div>`}
+function fieldHtml(f){const isSecret=f.kind==='secret',attr=isSecret?'data-secret':'data-value',configured=state.draft.secrets?.[f.key],risk=rotationRisks[f.rotation_risk]||['',''];const badges=isSecret?`<span class="tag">${esc(secretTypes[f.secret_type]||'秘密')}</span><span class="tag ${risk[1]}">${esc(risk[0])}</span>`:'';return `<div><label>${esc(f.label||f.key)}${f.required?' *':''} ${badges}</label><input ${attr}="${f.key}" data-label="${esc(f.label||f.key)}" type="${isSecret?'password':f.kind==='integer'||f.kind==='port'?'number':'text'}" value="${isSecret?esc(state.pendingSecrets[f.key]??''):esc(state.draft.values?.[f.key]??state.savedPorts?.[f.key]??f.default??'')}" placeholder="${configured?'已设置；留空保持':isSecret?'输入密码或点击生成':'请输入'}" ${f.required && !(isSecret && configured)?'required':''} ${f.pattern?`pattern="${esc(f.pattern)}"`:''} ${f.kind==='port'?'min="1" max="65535" step="1"':`${f.min!==undefined?`min="${esc(f.min)}"`:''} ${f.max!==undefined?`max="${esc(f.max)}"`:''}`}>${isSecret?`<button class="secondary generate" data-target="${f.key}" data-length="${f.generate_length}" data-generate="${esc(f.generate||'token')}" style="margin-top:7px">自动生成 ${f.generate_length} 位</button> <button class="secondary reveal" data-target="${f.key}" style="margin-top:7px">显示</button>`:''}<div class="muted">${esc(f.help||'')}</div>${f.kind==='port'?`<div class="muted" data-port-feedback="${esc(f.key)}"></div>`:''}</div>`}
+
+function bindPortPreview() {
+  const button = $('#check-ports');
+  if (!button) return;
+  const status = $('#port-preview-status');
+  const feedback = new Map([...document.querySelectorAll('[data-port-feedback]')]
+    .map(element => [element.dataset.portFeedback, element]));
+  const fields = selectedComponents().flatMap(component => component.fields || []);
+  const portKeys = new Set(fields.filter(field => field.kind === 'port')
+    .flatMap(field => [field.key, field.bind_address_key]).filter(Boolean));
+  const inputs = [...document.querySelectorAll('[data-value]')]
+    .filter(input => portKeys.has(input.dataset.value));
+  let timer;
+  let revision = 0;
+
+  function schedule(delay) {
+    const current = ++revision;
+    clearTimeout(timer);
+    status.textContent = '正在检查计划中的端口和宿主机占用…';
+    feedback.forEach(element => { element.textContent = ''; });
+    timer = setTimeout(async () => {
+      if (!status.isConnected) return;
+      try {
+        const values = Object.fromEntries(inputs.map(input => [input.dataset.value, input.value]));
+        const {checks} = await api('/api/setup/preflight/ports', {method: 'POST', body: JSON.stringify({
+          profile: state.draft.profile, selections: state.draft.selections, values,
+        })});
+        if (!status.isConnected || current !== revision) return;
+        const blocked = checks.filter(item => item.status === 'block').length;
+        const warnings = checks.filter(item => item.status === 'warn').length;
+        status.textContent = blocked ? `${blocked} 个端口需要调整，请查看下方字段。`
+          : warnings ? `${warnings} 个端口无法完成预检，请查看下方字段。`
+          : '端口预检通过。确认执行前会再次检查。';
+        for (const check of checks) {
+          const element = feedback.get(check.field_key);
+          if (!element) continue;
+          element.textContent = check.message;
+          element.className = check.status === 'block' ? 'error' : 'muted';
+        }
+      } catch (error) {
+        if (status.isConnected && current === revision) status.textContent = error.message;
+      }
+    }, delay);
+  }
+
+  button.onclick = () => schedule(0);
+  inputs.forEach(input => input.addEventListener('input', () => schedule(400)));
+  schedule(0);
+}
 function secretSummaryHtml(){if(state.secretSummary)return `<div class="card credential-summary"><b>凭据摘要（本页关闭后不再显示）</b><p class="muted">页面只列出账号和登录口令，密码仅显示首尾字符。</p>${state.secretSummary.filter(item=>item.kind!=='secret').map(x=>`<div class="credential-row"><span>${esc(x.component)} · ${esc(x.label)}</span><strong>${esc(x.display_value)}</strong></div>`).join('')}</div>`;if(state.secretExportUsed)return `<div class="check warn"><i>!</i><div><b>一次性导出机会已使用</b><div class="muted">为防止秘密反复回显，不能再次导出。请使用刚下载的文件。</div></div></div>`;return `<div class="card"><b>保存账号和密码</b><p class="muted">页面显示登录凭据的摘要。一次性明文备份也包含系统生成的密钥和令牌。</p><button class="secondary export-secrets" style="margin-top:10px">查看登录凭据并下载备份</button></div>`}
 function plan(){if(!state.plan)return `<div class="hero"><h2>准备生成执行计划</h2><p class="lead" style="margin:auto">系统会固定当前选择和环境快照，列出每一个即将执行的动作。</p></div>`;const components=state.plan.components.map(c=>{const reason=c.reason==='explicit'?'用户选择':c.reason==='profile'?'方案包含':`依赖自动加入：${c.reason.replace('dependency-of:','')}`;return `<div class="card"><b>${esc(c.name)}</b><span class="tag">${esc(reason)}</span><p>${c.depends_on?.length?`依赖 ${esc(c.depends_on.join('、'))}`:'无前置依赖'}</p></div>`}).join('');return `<div class="success-box"><b>计划已生成</b><div>摘要 ${state.plan.plan_hash.slice(0,12)} · ${state.plan.components.length} 个组件 · ${state.plan.actions.length} 个动作</div></div><h3 class="section-title">一次性凭据备份</h3>${secretSummaryHtml()}<h3 class="section-title">组件与依赖来源</h3><div class="grid">${components||'<div class="card"><b>仅 Chronicler</b><p>不部署附加组件</p></div>'}</div><h3 class="section-title">执行步骤</h3><div class="timeline">${state.plan.actions.map(a=>`<div class="action"><b>${esc(a.label)}</b><small>${esc(a.component||'Chronicler')}</small></div>`).join('')}</div>`}
 function execute(){if(!state.run)return `<div class="hero"><h2>正在启动部署</h2></div>`;const done=state.run.steps.filter(x=>['success','skipped'].includes(x.status)).length,failed=['failed','canceled'].includes(state.run.status);return `<p class="lead">已完成 ${done} / ${state.run.steps.length}。关闭页面不会终止部署。</p>${failed?`<div class="error"><b>部署未完成</b><div>${esc(state.run.events.at(-1)?.message||'请查看失败步骤')}</div><button class="primary retry-run" style="margin-top:10px">重试失败步骤</button> <button class="secondary edit-config" style="margin-top:10px">返回配置</button></div>`:''}${state.run.status==='running'?'<button class="secondary cancel-run">取消部署</button>':''}<div class="timeline">${state.run.steps.map(s=>`<div class="action ${s.status}"><b>${esc((s.component?s.component+' · ':'')+s.phase)}</b><small>${esc(s.status)}${s.error_summary?' — '+esc(s.error_summary):''}</small></div>`).join('')}</div><h3 class="section-title">运行日志</h3>${state.run.events.slice(-12).map(e=>`<div class="muted">${new Date(e.at*1000).toLocaleTimeString()} · ${esc(e.message)}</div>`).join('')}`}

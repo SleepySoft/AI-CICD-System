@@ -46,6 +46,11 @@ def validate(name: str, raw: dict, component_dir: Path) -> dict:
             raise CatalogError(f"非法或重复配置键：{key}")
         if kind not in KINDS:
             raise CatalogError(f"不支持的字段类型：{kind}")
+        bind_key = field.get("bind_address_key")
+        if "bind_address_key" in field and (
+                kind != "port" or not isinstance(bind_key, str) or not ENV_KEY.fullmatch(bind_key)
+                or SENSITIVE.search(bind_key)):
+            raise CatalogError(f"端口字段 bind_address_key 无效：{key}")
         summary = field.get("summary")
         if summary not in (None, "account"):
             raise CatalogError(f"不支持的字段 summary：{key}")

@@ -40,6 +40,40 @@ def test_draft_requires_bootstrap_session(plain_client):
     assert plain_client.get("/api/setup/catalog").status_code == 200  # 目录本身是公开的
 
 
+def test_port_preview_checks_dependency_and_unsaved_input(app_client, sandbox, monkeypatch):
+    import socket
+
+    sandbox.component("caddy", dependency_only=True, fields=[
+        {"key": "HTTP_PORT", "kind": "port", "default": 80, "bind_address_key": "CADDY_BIND_IP"},
+    ])
+    sandbox.component("webapp", depends=["caddy"])
+    sandbox.component("nginx", fields=[
+        {"key": "LAN_HTTP_PORT", "kind": "port", "default": 8088, "bind_address_key": "LAN_IP"},
+    ])
+    monkeypatch.setattr(preflight, "_published_tcp_ports", lambda: {})
+    monkeypatch.setattr(preflight, "_windows_excluded_tcp_ranges", lambda: [])
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        occupied = listener.getsockname()[1]
+        sandbox.env_path.write_text(f"HTTP_PORT={occupied}\n", encoding="utf-8")
+        selection = {"profile": "custom", "selections": ["nginx", "webapp"],
+                     "values": {"LAN_IP": "127.0.0.1", "LAN_HTTP_PORT": occupied}}
+        before = app_client.get("/api/setup/draft").json()["revision"]
+        preview = app_client.post("/api/setup/preflight/ports", json=selection)
+        assert preview.status_code == 200, preview.text
+        checks = {item["component"]: item for item in preview.json()["checks"]}
+        assert checks["caddy"]["status"] == checks["nginx"]["status"] == "block"
+        assert "nginx" in checks["caddy"]["message"] and "caddy" in checks["nginx"]["message"]
+        assert app_client.get("/api/setup/draft").json()["revision"] == before
+
+        selection["selections"] = ["nginx"]
+        preview = app_client.post("/api/setup/preflight/ports", json=selection)
+        check, = preview.json()["checks"]
+        assert check["status"] == "block"
+        assert "宿主端口已被占用" in check["message"]
+
+
 def test_admin_can_plan_component_reconfiguration_without_bootstrap_password(
         plain_client, sandbox, docker_ok, monkeypatch):
     from chronicler.app import auth

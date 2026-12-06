@@ -9,11 +9,12 @@ resources:
   disk_mb: 128
 fields:
   - key: HTTP_PORT
-    label: 统一 Web 入口端口
+    label: Caddy 旧版 Web 入口端口
     kind: port
+    bind_address_key: CADDY_BIND_IP
     required: true
     default: 80
-    help: 浏览器访问所有 Web 组件时使用的宿主端口；若 80 被占用可改为 8080 等空闲端口。
+    help: 旧版子域名路由使用的宿主端口。修改后请使用预检确认端口可用。
 readiness:
   kind: process
   timeout_sec: 60

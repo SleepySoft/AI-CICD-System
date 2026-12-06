@@ -1,4 +1,6 @@
 """初始化环境预检：目录、Docker/Compose、组件声明与计划端口。"""
+import errno
+import ipaddress
 import shutil
 import socket
 import subprocess
@@ -11,7 +13,7 @@ import docker
 
 from ..config import Cfg
 from ..runtime import PROFILE
-from ..tools import get_tool
+from ..tools import load_tools
 from . import catalog, planner
 
 
@@ -25,22 +27,65 @@ def _check_dir(name: str, path: Path) -> dict:
         return {"name": name, "status": "block", "message": f"不可写：{path}；请检查目录权限（{exc}）"}
 
 
-def _selected(draft: dict, entries: dict) -> set[str]:
+def _published_tcp_ports() -> dict | None:
+    from collections import defaultdict
+
+    published = defaultdict(list)
     try:
-        return planner._selected(draft["profile"], draft["selections"], entries)[0]
-    except planner.PlanError:
-        return set()
+        client = docker.from_env()
+        try:
+            for container in client.containers.list():
+                bindings = container.attrs.get("NetworkSettings", {}).get("Ports") or {}
+                for target, hosts in bindings.items():
+                    if target.endswith("/tcp"):
+                        for host in hosts or []:
+                            address = ipaddress.ip_address(host["HostIp"] or "0.0.0.0")
+                            published[int(host["HostPort"])].append((address, container.name))
+        finally:
+            client.close()
+    except (docker.errors.DockerException, ValueError, KeyError):
+        return None
+    return published
 
 
-def _port_owner(port: int) -> str:
+def _overlaps(address, other) -> bool:
+    return address.version == other.version and (address == other or address.is_unspecified or other.is_unspecified)
+
+
+def _probe(address, port: int):
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        if family == socket.AF_INET6:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        sock.bind((str(address), port))
+
+
+def _linux_tcp_listener(address, port: int) -> bool:
+    if platform.system() != "Linux":
+        return False
     try:
-        for container in docker.from_env().containers.list(all=True):
-            for bindings in (container.attrs.get("NetworkSettings", {}).get("Ports") or {}).values():
-                if any(int(binding.get("HostPort", 0)) == port for binding in bindings or []):
-                    return container.name
-    except Exception:
+        result = subprocess.run(
+            ["ss", "-H", "-ltn", f"-{address.version}", f"sport = :{port}"],
+            capture_output=True, text=True, timeout=2, check=True,
+        )
+        for line in result.stdout.splitlines():
+            host = line.split()[3].rsplit(":", 1)[0].strip("[]").split("%", 1)[0]
+            if host == "*" or _overlaps(address, ipaddress.ip_address(host)):
+                return True
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         pass
-    return ""
+    return False
+
+
+def saved_port_values(entries: dict) -> dict:
+    from .config_store import _parse
+
+    keys = {key for entry in entries.values() for field in entry["component"].get("fields", [])
+            if field.get("kind") == "port" for key in (field["key"], field.get("bind_address_key")) if key}
+    env_file = PROFILE.install_root / ".env"
+    lines, indexes = _parse(env_file if env_file.is_file() else PROFILE.install_root / ".env.example")
+    return {key: lines[indexes[key]].partition("=")[2].strip().strip("'\"")
+            for key in keys & indexes.keys()}
 
 
 def _windows_excluded_tcp_ranges() -> list[tuple[int, int]]:
@@ -60,84 +105,101 @@ def _windows_excluded_tcp_ranges() -> list[tuple[int, int]]:
 
 
 def _available_port_suggestion(port: int, excluded: list[tuple[int, int]],
-                               preferred: object = None) -> int | None:
+                               preferred: object = None, *, address, used_ports) -> int | None:
     preferred_port = int(preferred) if str(preferred).isdigit() else None
-    candidates = ([preferred_port] if preferred_port else []) + list(
-        range(max(1024, port + 1), min(65536, max(1024, port + 1) + 512)))
+    start = 8080 if port < 1024 else port + 1
+    candidates = ([preferred_port] if preferred_port else []) + list(range(start, min(65536, start + 512)))
     checked = set()
     for candidate in candidates:
-        if candidate in checked or any(start <= candidate <= end for start, end in excluded):
+        if (candidate in checked or candidate in used_ports or not 1 <= candidate <= 65535
+                or any(start <= candidate <= end for start, end in excluded)):
             continue
         checked.add(candidate)
-        sock = socket.socket()
         try:
-            sock.bind(("0.0.0.0", candidate))
+            _probe(address, candidate)
             return candidate
         except OSError:
             continue
-        finally:
-            sock.close()
     return None
 
 
 def port_checks(draft: dict, entries: dict | None = None) -> list[dict]:
-    entries = entries or catalog.load()
-    selected = _selected(draft, entries)
-    targets: dict[int, list[tuple[str, dict]]] = {}
-    for name in selected:
+    entries = entries if entries is not None else catalog.load()
+    selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
+    saved = saved_port_values(entries)
+    values = {**saved, **draft["values"]}
+    targets = {}
+    checks = []
+    for name in sorted(selected):
         for field in entries[name]["component"].get("fields", []):
             if field.get("kind") != "port":
                 continue
-            value = draft["values"].get(field["key"], field.get("default"))
-            if value not in (None, ""):
-                targets.setdefault(int(value), []).append((name, field))
+            key = field["key"]
+            label = field.get("label") or key
+            value = values.get(key)
+            if value in (None, "") and key not in draft["values"]:
+                value = field.get("default")
+            if value in (None, "") and not field.get("required"):
+                continue
+            result = {"name": f"{name} · {label}（{key}）", "field_key": key, "component": name}
+            if not re.fullmatch(r"[0-9]{1,5}", str(value)) or not 1 <= int(value) <= 65535:
+                checks.append({**result, "status": "block", "message": "请输入 1–65535 之间的整数端口"})
+                continue
+            bind_key = field.get("bind_address_key")
+            try:
+                address = ipaddress.ip_address(str(values.get(bind_key) or "0.0.0.0").strip("[]"))
+            except ValueError:
+                checks.append({**result, "status": "block", "message": f"{bind_key} 必须是有效的 IP 地址"})
+                continue
+            port = int(value)
+            result["name"] += f" · {address}:{port}"
+            targets.setdefault(port, []).append((address, result, field.get("default")))
 
-    checks = []
+    if not targets:
+        return checks
     excluded = _windows_excluded_tcp_ranges()
-    for port, owners in sorted(targets.items()):
-        component, field = owners[0]
-        label = field.get("label") or field["key"]
-        title = f"{component} · {label}（{field['key']}）· 端口 {port}"
-        if len(owners) > 1:
-            descriptions = "、".join(f"{name}/{item.get('label') or item['key']}" for name, item in owners)
-            checks.append({"name": title, "status": "block", "field_key": field["key"],
-                           "component": component,
-                           "message": f"多个组件配置了同一宿主端口：{descriptions}；请修改其中一个端口"})
-            continue
-        if not 1 <= port <= 65535:
-            checks.append({"name": title, "status": "block", "field_key": field["key"],
-                           "component": component, "message": "端口必须在 1-65535 范围内"})
-            continue
-        reserved = next(((start, end) for start, end in excluded if start <= port <= end), None)
-        if reserved:
-            suggestion = _available_port_suggestion(port, excluded, field.get("default"))
-            remediation = f"建议把 {field['key']} 改为 {suggestion}" if suggestion else f"请修改 {field['key']}"
-            checks.append({"name": title, "status": "block", "field_key": field["key"],
-                           "component": component,
-                           "message": f"Windows 已保留 TCP 端口范围 {reserved[0]}-{reserved[1]}，"
-                                      f"即使没有进程监听也会拒绝绑定；{remediation}"})
-            continue
-        owner = _port_owner(port)
-        expected = get_tool(component).get("container", "")
-        if owner and owner == expected:
-            checks.append({"name": title, "status": "pass", "field_key": field["key"],
-                           "component": component, "message": "已由目标组件使用，将复用"})
-            continue
-        sock = socket.socket()
-        try:
-            sock.settimeout(0.2)
-            sock.bind(("0.0.0.0", port))
-            checks.append({"name": title, "status": "pass", "field_key": field["key"],
-                           "component": component, "message": "端口可用"})
-        except OSError as exc:
-            detail = f"，当前 Docker 容器：{owner}" if owner else ""
-            suggestion = _available_port_suggestion(port, excluded, field.get("default"))
-            remediation = f"建议把 {field['key']} 改为 {suggestion}" if suggestion else f"请释放端口或修改 {field['key']}"
-            checks.append({"name": title, "status": "block", "field_key": field["key"],
-                           "component": component,
-                           "message": f"无法绑定{detail}；{remediation}（{exc}）"})
-        finally:
-            sock.close()
+    docker_ports = _published_tcp_ports()
+    published = docker_ports or {}
+    containers = {tool["name"]: tool.get("container") for tool in load_tools()} if published else {}
+    for port, bindings in sorted(targets.items()):
+        for address, result, preferred in bindings:
+            conflicts = [other["name"] for other_address, other, _ in bindings
+                         if result is not other and _overlaps(address, other_address)]
+            reserved = next(((start, end) for start, end in excluded
+                             if start <= port <= end and address.version == 4), None)
+            owners = {name for bound, name in published.get(port, ()) if _overlaps(address, bound)}
+            expected = containers.get(result["component"])
+            if conflicts:
+                reason = "与计划中的宿主端口冲突：" + "、".join(conflicts)
+            elif owners - {expected}:
+                reason = "已被 Docker 容器占用：" + "、".join(sorted(owners - {expected}))
+            elif owners:
+                checks.append({**result, "status": "pass", "message": "端口已由该组件使用，可复用"})
+                continue
+            elif reserved:
+                reason = f"Windows 已保留 TCP 端口范围 {reserved[0]}-{reserved[1]}"
+            else:
+                try:
+                    _probe(address, port)
+                except OSError as exc:
+                    if isinstance(exc, PermissionError):
+                        if not _linux_tcp_listener(address, port):
+                            checks.append({**result, "status": "warn", "message": "当前进程无权试绑该端口，无法确认可用"})
+                            continue
+                        exc = OSError(errno.EADDRINUSE, "宿主端口已被占用")
+                    if exc.errno == errno.EADDRNOTAVAIL:
+                        checks.append({**result, "status": "block", "message": "绑定 IP 不在本机，请检查地址"})
+                        continue
+                    reason = "宿主端口已被占用" if exc.errno == errno.EADDRINUSE else f"无法绑定端口（{exc}）"
+                    if exc.errno == errno.EADDRINUSE and docker_ports is None:
+                        reason += "，当前无法读取 Docker，无法确认是否为该组件已在使用"
+                else:
+                    checks.append({**result, "status": "pass", "message": "端口可用"})
+                    continue
+            suggestion = _available_port_suggestion(port, excluded, preferred, address=address,
+                                                    used_ports=targets.keys() | published.keys())
+            remedy = f"建议把 {result['field_key']} 改为 {suggestion}" if suggestion else "请调整端口配置"
+            checks.append({**result, "status": "block", "message": f"{reason}；{remedy}"})
     return checks
 
 

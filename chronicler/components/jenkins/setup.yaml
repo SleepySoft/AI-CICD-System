@@ -15,4 +15,10 @@ fields:
     generate_length: 20
     rotation_risk: coordinated
     help: 登录 Jenkins 管理界面的账号密码；轮换后使用旧密码的 API 或自动化调用需要同步更新。
+  - key: JENKINS_HTTP_PORT
+    label: Jenkins 宿主 Web 端口
+    kind: port
+    bind_address_key: JENKINS_BIND_IP
+    required: true
+    default: 18080
 readiness: {kind: container-health, timeout_sec: 900}

@@ -12,6 +12,7 @@ fields:
   - key: LAN_HTTP_PORT
     label: Nginx 统一 Web 端口
     kind: port
+    bind_address_key: LAN_IP
     required: true
     default: 8088
   - key: LAN_SCHEME

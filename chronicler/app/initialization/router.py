@@ -30,11 +30,14 @@ class UnlockBody(BaseModel):
     code: str
 
 
-class DraftBody(BaseModel):
-    stage: str = "preflight"
+class SetupSelection(BaseModel):
     profile: str = "recommended"
     selections: list[str] = Field(default_factory=list)
     values: dict[str, str | int | bool] = Field(default_factory=dict)
+
+
+class DraftBody(SetupSelection):
+    stage: str = "preflight"
     secrets: dict[str, str] = Field(default_factory=dict)
 
 
@@ -64,6 +67,14 @@ async def preflight(user=Depends(security.require_setup_session)):
     return preflight_checks.run(store.get_draft())
 
 
+@router.post("/preflight/ports")
+def preview_ports(body: SetupSelection, user=Depends(security.require_setup_session)):
+    try:
+        return {"checks": preflight_checks.port_checks(body.model_dump())}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
 @router.get("/draft")
 async def draft(user=Depends(security.require_setup_session)):
     from ..ingress import origin
@@ -77,7 +88,9 @@ async def draft(user=Depends(security.require_setup_session)):
         result["lan_origin"] = origin()
     except ValueError:
         result["lan_origin"] = ""
-    result["secrets"] = config_store.configured_presence(catalog.load())
+    entries = catalog.load()
+    result["port_values"] = preflight_checks.saved_port_values(entries)
+    result["secrets"] = config_store.configured_presence(entries)
     return result
 
 

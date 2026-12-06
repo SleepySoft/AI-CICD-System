@@ -295,6 +295,23 @@ class InitializationTest(unittest.TestCase):
         self.assertIn("2180-2279", result[0]["message"])
         self.assertIn("22222", result[0]["message"])
 
+    def test_port_preflight_reuses_current_component_binding(self):
+        from ipaddress import ip_address
+
+        self.component("gateway", fields=[
+            {"key": "WEB_PORT", "kind": "port", "default": 8088, "bind_address_key": "BIND_IP"},
+        ])
+        draft = {"profile": "custom", "selections": ["gateway"], "values": {"BIND_IP": "192.168.50.240"}}
+        published = {8088: [(ip_address("192.168.50.240"), "gateway-container")]}
+        with patch.object(preflight, "_published_tcp_ports", return_value=published), \
+             patch.object(preflight, "load_tools", return_value=[{
+                 "name": "gateway", "container": "gateway-container",
+             }]), patch.object(preflight, "_probe") as probe:
+            result, = preflight.port_checks(draft)
+        self.assertEqual("pass", result["status"])
+        self.assertIn("可复用", result["message"])
+        probe.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
