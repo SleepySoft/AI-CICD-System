@@ -16,10 +16,8 @@ import argparse
 import json
 import os
 import re
-import secrets
 import shutil
 import socket
-import string
 import subprocess
 import sys
 import tempfile
@@ -103,18 +101,6 @@ def resolve_closure(targets: list[str], components: dict) -> list[str]:
     return waves
 
 
-# ---------------------------------------------------------------- 秘密生成（走 setup.yaml 字段声明）
-
-def _generate(field: dict) -> str:
-    kind, length = field.get("generate", "token"), int(field.get("generate_length") or 32)
-    if kind == "hex":
-        return secrets.token_hex((length + 1) // 2)[:length]
-    if kind == "password":
-        alphabet = string.ascii_letters + string.digits  # 避免符号在 env/compose/shell 间转义踩坑
-        return "".join(secrets.choice(alphabet) for _ in range(length))
-    return secrets.token_urlsafe(length)[:length]
-
-
 def generate_env(closure: dict, workdir: Path, http_port: int, host_root: str = "") -> Path:
     """按 setup.yaml 字段声明生成一次性测试 env；秘密字段随机，普通字段用默认值。
 
@@ -143,7 +129,7 @@ def generate_env(closure: dict, workdir: Path, http_port: int, host_root: str = 
             if not key or key in values:
                 continue  # 先声明优先：多组件共用的秘密（如 POSTGRES_PASSWORD）保持同一值
             if field.get("kind") == "secret":
-                values[key] = _generate(field)
+                values[key] = catalog.generate_secret(field)
             elif field.get("default") not in (None, ""):
                 values[key] = str(field["default"])
     # jenkins compose 挂载 ${SSH_KEY_PATH}:/run/ssh/id_rsa:ro，文件必须存在；沙箱给个哑文件

@@ -131,8 +131,9 @@ def test_wizard_walks_from_unlock_to_complete(bootstrap_server, tmp_path):
 
     result = json.loads(result_path.read_text(encoding="utf-8"))
 
-    # 页面自己把秘密生成了，不用人填
-    assert result["secrets"] == {"session": True, "admin": True, "domain": "e2e.localhost.test"}
+    # 管理员密码可从页面生成，会话密钥由服务端生成
+    assert result["emptyLegacyDomain"] is True
+    assert result["secrets"] == {"sessionInput": False, "admin": True, "domain": "e2e.localhost.test"}
 
     # 计划页：摘要 + 动作清单（无组件时只有 Chronicler 自己的三步）
     assert "计划已生成" in result["plan"]["summary"]

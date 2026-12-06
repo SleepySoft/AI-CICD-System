@@ -181,18 +181,18 @@ async function main() {
     await clickNext()
     await waitTitle('基础配置')
 
-    // 3 填值：域名 + 两个秘密用页面自带的自动生成
-    await page.evaluate(`(() => {
+    // 3 填可选的旧版后缀，系统会在生成计划时创建会话密钥
+    result.emptyLegacyDomain = await page.evaluate(`(() => {
       const domain = document.querySelector('[data-value="BASE_DOMAIN"]')
+      domain.closest('details').open = true
+      const emptyLegacyDomain = domain.value === ''
       domain.value = 'e2e.localhost.test'
-      for (const key of ['CHRONICLER_SECRET', 'INIT_ADMIN_PASSWORD']) {
-        const button = document.querySelector('[data-target="' + key + '"].generate')
-        if (button) button.click()
-      }
+      document.querySelector('[data-target="INIT_ADMIN_PASSWORD"].generate').click()
+      return emptyLegacyDomain
     })()`)
     await sleep(300)
     result.secrets = await page.evaluate(`({
-      session: !!document.querySelector('[data-secret="CHRONICLER_SECRET"]').value,
+      sessionInput: !!document.querySelector('[data-secret="CHRONICLER_SECRET"]'),
       admin: !!document.querySelector('[data-secret="INIT_ADMIN_PASSWORD"]').value,
       domain: document.querySelector('[data-value="BASE_DOMAIN"]').value,
     })`)

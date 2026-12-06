@@ -11,6 +11,7 @@ from ..data_paths import configured_data_root
 from ..auditing import record, operation
 
 _secrets: dict[str, str] = {}
+_generated_keys: set[str] = set()
 _reveal_consumed = False
 _reveal_lock = threading.Lock()
 KEY = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -33,6 +34,15 @@ def set_secrets(values: dict[str, str]):
             raise ValueError(f"秘密配置不得包含换行或空字符：{key}")
         if value:
             _secrets[key] = str(value)
+            _generated_keys.discard(key)
+
+
+def stage_generated(values: dict[str, str], selected_keys: set[str]):
+    for key in _generated_keys - selected_keys:
+        _secrets.pop(key, None)
+    _generated_keys.intersection_update(selected_keys)
+    set_secrets(values)
+    _generated_keys.update(values)
 
 
 def presence() -> dict[str, bool]:
@@ -58,7 +68,7 @@ def configured_presence(components: dict) -> dict[str, bool]:
                 if value.startswith("VAULT:"):
                     if _vault_has(value[len("VAULT:"):]):
                         result[key] = True
-                elif "change_me" not in value.lower():
+                elif "change_me" not in value.lower().replace("-", "_"):
                     result[key] = True
     return result
 
@@ -229,4 +239,5 @@ def clear():
     global _reveal_consumed
     with _reveal_lock:
         _secrets.clear()
+        _generated_keys.clear()
         _reveal_consumed = False

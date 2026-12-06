@@ -1,6 +1,7 @@
 """Web 初始化 API；所有写操作均受一次性引导会话或 admin 保护。"""
 import asyncio
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..auditing import record
 from ..config import Cfg
 from . import catalog, config_store, orchestrator, planner, preflight as preflight_checks, security, store
 from .lifecycle import public_status
@@ -64,8 +66,17 @@ async def preflight(user=Depends(security.require_setup_session)):
 
 @router.get("/draft")
 async def draft(user=Depends(security.require_setup_session)):
+    from ..ingress import origin
+
     result = store.get_draft()
     result["values"].setdefault("DATA_ROOT", str(Cfg.DATA_ROOT))
+    legacy_domain = os.environ.get("BASE_DOMAIN", "").strip()
+    if legacy_domain:
+        result["values"].setdefault("BASE_DOMAIN", legacy_domain)
+    try:
+        result["lan_origin"] = origin()
+    except ValueError:
+        result["lan_origin"] = ""
     result["secrets"] = config_store.configured_presence(catalog.load())
     return result
 
@@ -107,7 +118,6 @@ async def save_draft(body: DraftBody, user=Depends(security.require_setup_sessio
                 raise ValueError(field.get("validation_message") or
                                  f"秘密格式无效：{field.get('label') or key}")
         config_store.set_secrets(body.secrets)
-        from ..auditing import record
         for key, value in body.secrets.items():
             if value:
                 record("setup.secret.stage", key, actor=user["username"], source="setup-input")
@@ -119,31 +129,52 @@ async def save_draft(body: DraftBody, user=Depends(security.require_setup_sessio
                             config_store.configured_presence(entries))
 
 
+def _required_secrets(selected: set, entries: dict, create_admin: bool) -> dict:
+    required = {
+        field["key"]: field
+        for name in sorted(selected) for field in entries[name]["component"].get("fields", [])
+        if field.get("required") and field.get("kind") == "secret"
+    }
+    required["CHRONICLER_SECRET"] = {"label": "Chronicler 会话签名密钥", "secret_input": "auto",
+                                    "generate_length": 48}
+    if create_admin:
+        required["INIT_ADMIN_PASSWORD"] = {"label": "本地恢复管理员密码", "secret_input": "manual"}
+    return required
+
+
 @router.post("/plan")
 async def make_plan(user=Depends(security.require_setup_session)):
     draft = store.get_draft()
     try:
         entries = catalog.load()
         selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
-        missing = []
-        secret_presence = config_store.configured_presence(entries)
-        for name in selected:
-            for field in entries[name]["component"].get("fields", []):
-                if field.get("required") and field.get("kind") == "secret" and not secret_presence.get(field["key"]):
-                    missing.append(field.get("label") or field["key"])
         create_admin = user["role"] == "bootstrap"
-        if create_admin and not secret_presence.get("INIT_ADMIN_PASSWORD"):
-            missing.append("本地恢复管理员密码")
-        if not secret_presence.get("CHRONICLER_SECRET"):
-            missing.append("Chronicler 会话密钥")
+        required = _required_secrets(selected, entries, create_admin)
+        secret_presence = config_store.configured_presence(entries)
+        missing = [field.get("label") or key for key, field in required.items()
+                   if not secret_presence.get(key) and field["secret_input"] == "manual"]
         if missing:
-            raise ValueError("缺少必填秘密配置：" + "、".join(missing))
+            raise ValueError("请填写登录密码或访问口令：" + "、".join(missing))
+        if create_admin and len(config_store.get_secret("INIT_ADMIN_PASSWORD")) < 8:
+            raise ValueError("本地恢复管理员密码至少 8 位")
         readiness = preflight_checks.run(draft, require_docker=bool(selected), check_ports=True)
         blocked = [item for item in readiness["checks"] if item["status"] == "block"]
         if blocked:
             raise ValueError("；".join(item["message"] for item in blocked))
+        generated = {}
+        for key, field in required.items():
+            if secret_presence.get(key):
+                continue
+            value = catalog.generate_secret(field)
+            if field.get("pattern") and not re.fullmatch(str(field["pattern"]), value):
+                raise ValueError(f"自动生成规则不符合字段要求：{field.get('label') or key}")
+            generated[key] = value
+            secret_presence[key] = True
         result = planner.build(draft["profile"], draft["selections"], draft["values"], draft["revision"],
                                secret_presence, create_admin=create_admin)
+        config_store.stage_generated(generated, set(required))
+        for key in generated:
+            record("setup.secret.stage", key, actor=user["username"], source="generated")
         return orchestrator.save_plan(result)
     except (planner.PlanError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -165,7 +196,7 @@ def _masked_password(value: str) -> str:
 
 @router.post("/secrets/export")
 async def export_secrets(response: Response, user=Depends(security.require_setup_session)):
-    """一次性显示并导出本次会话新输入的凭据；不反向读取 .env。"""
+    """一次性导出本次暂存的凭据；不反向读取 .env。"""
     draft = store.get_draft()
     if not store.one("SELECT id FROM setup_plans WHERE draft_revision=? ORDER BY id DESC LIMIT 1",
                      (draft["revision"],)):
@@ -185,7 +216,7 @@ async def export_secrets(response: Response, user=Depends(security.require_setup
         for name in sorted(selected):
             for field in entries[name]["component"].get("fields", []):
                 if field.get("kind") == "secret":
-                    kind = "password" if field.get("secret_type") == "password" else "secret"
+                    kind = "password" if field["secret_input"] == "manual" else "secret"
                     descriptors.append({"component": name, "label": field.get("label") or field["key"],
                                         "key": field["key"], "kind": kind,
                                         "secret_type": field.get("secret_type", "secret")})
@@ -221,6 +252,14 @@ async def execute_plan(plan_id: int, user=Depends(security.require_setup_session
         blocked = [item for item in check["checks"] if item["status"] == "block"]
         if blocked:
             raise ValueError("执行前环境复核失败：" + "；".join(item["message"] for item in blocked))
+        plan = orchestrator.get_plan(plan_id)
+        if plan and plan["draft_revision"] == draft["revision"]:
+            entries = catalog.load()
+            selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
+            required = _required_secrets(selected, entries, user["role"] == "bootstrap")
+            presence = config_store.configured_presence(entries)
+            if set(required) - presence.keys():
+                raise ValueError("部分凭据已失效，请返回配置并重新生成计划")
         return {"run_id": orchestrator.create_run(plan_id, actor=user["username"])}
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))

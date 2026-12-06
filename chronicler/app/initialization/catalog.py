@@ -3,6 +3,8 @@ import hashlib
 import json
 import platform
 import re
+import secrets
+import string
 from pathlib import Path
 
 import yaml
@@ -22,10 +24,21 @@ class CatalogError(ValueError):
     pass
 
 
+def generate_secret(field: dict) -> str:
+    kind = field.get("generate", "token")
+    length = int(field.get("generate_length") or 32)
+    if kind == "hex":
+        return secrets.token_hex((length + 1) // 2)[:length]
+    if kind == "password":
+        alphabet = string.ascii_letters + string.digits
+        return "".join(secrets.choice(alphabet) for _ in range(length))
+    return secrets.token_urlsafe(length)[:length]
+
+
 def validate(name: str, raw: dict, component_dir: Path) -> dict:
     if raw.get("schema_version") != 1:
         raise CatalogError("不支持的 schema_version")
-    fields = raw.get("fields") or []
+    fields = [dict(field) for field in raw.get("fields") or []]
     seen = set()
     for field in fields:
         key, kind = field.get("key", ""), field.get("kind", "text")
@@ -43,8 +56,13 @@ def validate(name: str, raw: dict, component_dir: Path) -> dict:
         if kind == "secret" and field.get("default"):
             raise CatalogError(f"秘密字段不得包含默认值：{key}")
         if kind == "secret":
-            if field.get("secret_type") not in SECRET_TYPES:
+            secret_type = field.get("secret_type")
+            if secret_type not in SECRET_TYPES:
                 raise CatalogError(f"秘密字段必须声明有效 secret_type：{key}")
+            default_input = "manual" if secret_type in {"password", "access-key"} else "auto"
+            secret_input = field.setdefault("secret_input", default_input)
+            if secret_input not in ("manual", "auto"):
+                raise CatalogError(f"秘密字段 secret_input 必须为 manual 或 auto：{key}")
             if field.get("rotation_risk") not in ROTATION_RISKS:
                 raise CatalogError(f"秘密字段必须声明有效 rotation_risk：{key}")
             length = field.get("generate_length")
@@ -54,6 +72,8 @@ def validate(name: str, raw: dict, component_dir: Path) -> dict:
                 raise CatalogError(f"秘密字段必须声明有效 generate：{key}")
             if not str(field.get("help", "")).strip():
                 raise CatalogError(f"秘密字段必须提供用途和轮换说明：{key}")
+        elif "secret_input" in field:
+            raise CatalogError(f"secret_input 仅适用于秘密字段：{key}")
         seen.add(key)
     readiness = raw.get("readiness") or {}
     if readiness and readiness.get("kind") not in READINESS:

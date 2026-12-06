@@ -215,7 +215,7 @@ def test_draft_edit_is_blocked_while_run_in_progress(app_client, sandbox):
     store.execute("UPDATE setup_runs SET status='failed' WHERE status='running'")
 
 
-def test_plan_requires_admin_password_and_session_secret(app_client, sandbox, docker_ok):
+def test_plan_requires_admin_password(app_client, sandbox, docker_ok):
     sandbox.component("demo", profiles=["recommended"])
     app_client.put("/api/setup/draft", json={
         "stage": "plan", "profile": "recommended", "selections": [],
@@ -225,23 +225,51 @@ def test_plan_requires_admin_password_and_session_secret(app_client, sandbox, do
     assert response.status_code == 422
     detail = response.json()["detail"]
     assert "本地恢复管理员密码" in detail
-    assert "Chronicler 会话密钥" in detail
+    assert "会话签名密钥" not in detail
 
 
-def test_plan_requires_component_secret_by_label(app_client, sandbox, docker_ok):
+def test_plan_generates_system_secrets_and_requires_manual_password(app_client, sandbox, docker_ok):
     sandbox.component("demo", profiles=["recommended"], fields=[{
         "key": "DEMO_API_TOKEN", "label": "演示令牌", "kind": "secret", "required": True,
         "secret_type": "api-token", "generate": "token", "generate_length": 24,
         "rotation_risk": "low", "help": "演示用令牌。",
+    }, {
+        "key": "DEMO_ADMIN_PASSWORD", "label": "演示管理员密码", "kind": "secret", "required": True,
+        "secret_type": "password", "generate": "password", "generate_length": 20,
+        "rotation_risk": "low", "help": "演示登录密码。",
     }])
-    app_client.put("/api/setup/draft", json={
+    body = {
         "stage": "plan", "profile": "recommended", "selections": [],
-        "values": {}, "secrets": {"INIT_ADMIN_PASSWORD": "pass-1234",
-                                  "CHRONICLER_SECRET": "s" * 24},
-    })
+        "values": {}, "secrets": {"INIT_ADMIN_PASSWORD": "pass-1234"},
+    }
+    app_client.put("/api/setup/draft", json=body)
     response = app_client.post("/api/setup/plan")
     assert response.status_code == 422
-    assert "演示令牌" in response.json()["detail"]
+    assert "演示管理员密码" in response.json()["detail"]
+    assert not config_store.get_secret("DEMO_API_TOKEN")
+
+    body["secrets"]["DEMO_ADMIN_PASSWORD"] = "manual-test-password"
+    assert app_client.put("/api/setup/draft", json=body).status_code == 200
+    plan = app_client.post("/api/setup/plan")
+    assert plan.status_code == 200, plan.text
+    generated_token = config_store.get_secret("DEMO_API_TOKEN")
+    assert len(generated_token) == 24 and generated_token not in plan.text
+    assert len(config_store.get_secret("CHRONICLER_SECRET")) == 48
+    assert app_client.post("/api/setup/plan").status_code == 200
+    assert config_store.get_secret("DEMO_API_TOKEN") == generated_token
+    config_store.clear()
+    execute = app_client.post(f"/api/setup/plans/{plan.json()['id']}/execute")
+    assert execute.status_code == 409 and "重新生成计划" in execute.json()["detail"]
+
+
+def test_draft_reports_lan_origin_without_legacy_suffix(app_client, monkeypatch):
+    monkeypatch.setenv("LAN_IP", "192.168.50.240")
+    monkeypatch.setenv("LAN_HTTP_PORT", "8443")
+    monkeypatch.setenv("LAN_SCHEME", "https")
+    monkeypatch.delenv("BASE_DOMAIN", raising=False)
+    draft = app_client.get("/api/setup/draft").json()
+    assert draft["lan_origin"] == "https://192.168.50.240:8443"
+    assert "BASE_DOMAIN" not in draft["values"]
 
 
 def test_plan_is_persisted_and_replayable(app_client, sandbox, docker_ok):

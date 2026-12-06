@@ -11,13 +11,13 @@ fields:
   - key: POSTGRES_USER
     label: 数据库用户名
     kind: text
-    summary: account
     required: true
     default: aisys
   - key: POSTGRES_PASSWORD
     label: 数据库服务密码
     kind: secret
     secret_type: password
+    secret_input: auto
     required: true
     generate: password
     generate_length: 24
