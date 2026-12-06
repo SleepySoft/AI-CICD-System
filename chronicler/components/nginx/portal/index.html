@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>家庭服务导航</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; color: #ecf5f1; background: #101e1c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(53rem, 100%); padding: clamp(2rem, 6vw, 5rem) 1.2rem; margin: auto; }
+    h1 { font-size: clamp(2.1rem, 6vw, 3.6rem); line-height: 1.15; margin: 0 0 1.4rem; }
+    h2 { font-size: 1.35rem; margin: 0 0 .6rem; }
+    p { margin: .3rem 0 1rem; color: #c1d4ce; }
+    .certificate { background: #18332d; border: 1px solid #416354; padding: clamp(1rem, 4vw, 1.7rem); border-radius: .9rem; }
+    .download { display: inline-block; background: #9ce2bb; border-radius: .55rem; padding: .6rem 1rem; color: #102a20; font-weight: 700; text-decoration: none; }
+    .fingerprint { margin: 1rem 0 0; }
+    code { display: block; overflow-wrap: anywhere; margin-top: .25rem; color: #e7f9e9; }
+    nav { margin-top: 2rem; }
+    ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; list-style: none; padding: 0; margin: 0; }
+    li a { display: block; height: 100%; padding: .85rem 1rem; border: 1px solid #456259; border-radius: .55rem; color: #ecf5f1; text-decoration: none; }
+    li a:hover { background: #213a32; }
+    li span { display: block; color: #b8d0c5; font-size: .9rem; }
+    a:focus-visible { outline: 3px solid #f0d78d; outline-offset: 4px; }
+  </style>
+  <script defer src="/start/fingerprint.js"></script>
+</head>
+<body>
+  <main>
+    <h1>家庭服务导航</h1>
+    <section class="certificate" aria-labelledby="ca-title">
+      <h2 id="ca-title">家庭 CA 根证书</h2>
+      <p>首次访问家庭 HTTPS 服务时，下载根证书并导入设备的受信任根证书。导入之前，请用宿主终端或管理员通过可信渠道提供的指纹核对下载文件。</p>
+      <a class="download" href="/start/home-ca.crt" download>下载根证书</a>
+      <div class="fingerprint">
+        <span>SHA-256 指纹</span>
+        <code id="fingerprint">加载中</code>
+      </div>
+    </section>
+    <nav aria-labelledby="services">
+      <h2 id="services">服务入口</h2>
+      <ul>
+        <li><a href="/">Chronicler<span>工作台与系统管理</span></a></li>
+        <li><a href="/jenkins/">Jenkins<span>构建任务与流水线</span></a></li>
+        <li><a href="/docs/">文档站<span>项目文档与分析报告</span></a></li>
+      </ul>
+    </nav>
+  </main>
+</body>
+</html>

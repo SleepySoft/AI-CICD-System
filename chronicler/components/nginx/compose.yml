@@ -14,6 +14,8 @@ services:
       - ${COMPONENTS_ROOT:?}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ${COMPONENTS_ROOT:?}/nginx/run.sh:/gateway/run.sh:ro
       - ${DATA_ROOT:?}/private/nginx/routes:/managed:ro
+      - ${COMPONENTS_ROOT:?}/nginx/portal:/gateway/portal:ro
+      - ${DATA_ROOT:?}/private/nginx/public:/gateway/public:ro
       - ${LAN_TLS_DIR:-${COMPONENTS_ROOT:?}/nginx}:/gateway/tls:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/_gateway/health"]

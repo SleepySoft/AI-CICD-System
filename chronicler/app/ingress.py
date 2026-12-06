@@ -50,7 +50,7 @@ def describe(tools):
         forward = obj.get("forward", "preserve")
         if (not _NAME.fullmatch(name) or not _NAME.fullmatch(service)
                 or not re.fullmatch(r"/[a-z][a-z0-9-]*/", path)
-                or path in {"/api/", "/setup-assets/", "/vendor/", "/m/"}
+                or path in {"/api/", "/setup-assets/", "/vendor/", "/m/", "/start/"}
                 or path in used_paths or type(port) is not int or not 1 <= port <= 65535
                 or forward not in {"preserve", "strip"}):
             raise ValueError("组件路由声明无效或冲突")

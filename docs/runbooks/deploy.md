@@ -67,6 +67,11 @@ chronicler/.venv/bin/python -m chronicler setup-recover
 
 ## 局域网统一认证
 
+Nginx 的 `/start/` 提供服务导航和公开家庭 CA 下载。只将公开根证书和对应的 SHA-256 指纹文本分别
+保存为 `${DATA_ROOT}/private/nginx/public/home-ca.crt` 和 `fingerprint.txt`。指纹文件只写
+冒号分隔的 32 字节十六进制指纹，例如用 `openssl x509 -in home-ca.crt -noout -fingerprint -sha256 | cut -d= -f2`
+生成。访问设备应通过独立可信渠道核对指纹。下架下载时移走该公开证书和指纹文件。
+
 1. 先完成 Chronicler 初始化并保留一个本地应急管理员。使用局域网 CA 签发含服务器 IP SAN 的证书，让客户端安装公开的 CA 根证书。把 `cert.pem`、`key.pem` 和 CA 的公开 `ca.pem` 放入外置 TLS 目录。CA 签发私钥单独保存。
 2. 在宿主配置 `LAN_SCHEME=https`、`LAN_TLS_DIR=<绝对路径>`。重建 Nginx、Keycloak 和已发布组件以更新它们的对外网址。单端口保持原值。先发布 `/sso/` 并确认 HTTPS 发现文档的 issuer、授权和令牌地址都包含 `/sso/`。发布前必须更换或停用 realm 模板的演示账号。
 3. 给 Chronicler 注册 OIDC 客户端，精确回调为 `https://<入口>/api/auth/oidc/callback`。配置 `CHRONICLER_PUBLIC_URL`、`CHRONICLER_AUTH_BACKEND=oidc`、`KC_PUBLIC_URL` 和 `KC_INTERNAL_URL`，并通过秘密库配置 `CHRONICLER_OIDC_SECRET`。公开 Keycloak URL 以 `/sso` 结尾。若令牌回源也用公开 HTTPS 地址，设置 `KC_HOST_HEADER=<入口主机和端口>` 和 `KC_CA_FILE=<外置 ca.pem 路径>`。
