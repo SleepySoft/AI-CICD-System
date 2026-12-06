@@ -46,6 +46,12 @@ def validate(name: str, raw: dict, component_dir: Path) -> dict:
             raise CatalogError(f"非法或重复配置键：{key}")
         if kind not in KINDS:
             raise CatalogError(f"不支持的字段类型：{kind}")
+        if "file_must_exist" in field and (
+                kind != "path" or not isinstance(field["file_must_exist"], bool)):
+            raise CatalogError(f"file_must_exist 仅适用于路径字段且必须为布尔值：{key}")
+        if "allow_generate" in field and (
+                kind != "secret" or not isinstance(field["allow_generate"], bool)):
+            raise CatalogError(f"allow_generate 仅适用于秘密字段且必须为布尔值：{key}")
         bind_key = field.get("bind_address_key")
         if "bind_address_key" in field and (
                 kind != "port" or not isinstance(bind_key, str) or not ENV_KEY.fullmatch(bind_key)

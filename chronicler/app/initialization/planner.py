@@ -3,6 +3,7 @@ import hashlib
 import heapq
 import json
 import re
+from pathlib import Path
 
 from . import catalog, config_store
 
@@ -80,6 +81,10 @@ def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
                     str(field["pattern"]), str(value)):
                 raise PlanError(field.get("validation_message") or
                                 f"配置格式无效：{field.get('label') or field['key']}")
+            if value not in (None, "") and field.get("file_must_exist"):
+                path = Path(str(value))
+                if not path.is_absolute() or not path.is_file():
+                    raise PlanError(f"{field.get('label') or field['key']} 必须指向宿主机上现有文件的绝对路径")
     order = _toposort(selected, entries)
     actions = [{"component": "", "phase": "persist", "label": "保存基础配置"}]
     if create_admin:

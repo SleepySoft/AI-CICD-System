@@ -17,6 +17,7 @@ async function boot() {
       state.draft = {...state.draft, ...await api('/api/setup/draft')};
       state.lanOrigin = state.draft.lan_origin;
       state.savedPorts = state.draft.port_values;
+      state.savedValues = state.draft.component_values;
     } catch (error) {
       if (state.status.closed) throw Error('请先从 Chronicler 首页登录管理员账号，再打开部署配置向导。');
       throw error;
@@ -104,7 +105,30 @@ function components() {
       ${details}`;
   }).join('');
 }
-function fieldHtml(f){const isSecret=f.kind==='secret',attr=isSecret?'data-secret':'data-value',configured=state.draft.secrets?.[f.key],risk=rotationRisks[f.rotation_risk]||['',''];const badges=isSecret?`<span class="tag">${esc(secretTypes[f.secret_type]||'秘密')}</span><span class="tag ${risk[1]}">${esc(risk[0])}</span>`:'';return `<div><label>${esc(f.label||f.key)}${f.required?' *':''} ${badges}</label><input ${attr}="${f.key}" data-label="${esc(f.label||f.key)}" type="${isSecret?'password':f.kind==='integer'||f.kind==='port'?'number':'text'}" value="${isSecret?esc(state.pendingSecrets[f.key]??''):esc(state.draft.values?.[f.key]??state.savedPorts?.[f.key]??f.default??'')}" placeholder="${configured?'已设置；留空保持':isSecret?'输入密码或点击生成':'请输入'}" ${f.required && !(isSecret && configured)?'required':''} ${f.pattern?`pattern="${esc(f.pattern)}"`:''} ${f.kind==='port'?'min="1" max="65535" step="1"':`${f.min!==undefined?`min="${esc(f.min)}"`:''} ${f.max!==undefined?`max="${esc(f.max)}"`:''}`}>${isSecret?`<button class="secondary generate" data-target="${f.key}" data-length="${f.generate_length}" data-generate="${esc(f.generate||'token')}" style="margin-top:7px">自动生成 ${f.generate_length} 位</button> <button class="secondary reveal" data-target="${f.key}" style="margin-top:7px">显示</button>`:''}<div class="muted">${esc(f.help||'')}</div>${f.kind==='port'?`<div class="muted" data-port-feedback="${esc(f.key)}"></div>`:''}</div>`}
+function fieldHtml(field) {
+  const isSecret = field.kind === 'secret';
+  const label = esc(field.label || field.key);
+  const configured = state.draft.secrets?.[field.key];
+  const risk = rotationRisks[field.rotation_risk] || ['', ''];
+  const value = isSecret ? state.pendingSecrets[field.key] ?? ''
+    : state.draft.values?.[field.key] ?? state.savedPorts?.[field.key] ?? state.savedValues?.[field.key] ?? field.default ?? '';
+  const type = isSecret ? 'password' : ['integer', 'port'].includes(field.kind) ? 'number' : 'text';
+  const limits = field.kind === 'port' ? 'min="1" max="65535" step="1"'
+    : `${field.min !== undefined ? `min="${esc(field.min)}"` : ''} ${field.max !== undefined ? `max="${esc(field.max)}"` : ''}`;
+  const placeholder = configured ? '已设置；留空保持'
+    : !isSecret ? '请输入' : field.allow_generate === false ? '输入已有凭据' : '输入密码或点击生成';
+  const generate = isSecret && field.allow_generate !== false
+    ? `<button class="secondary generate" data-target="${field.key}" data-length="${field.generate_length}" data-generate="${esc(field.generate)}" style="margin-top:7px">自动生成 ${field.generate_length} 位</button>` : '';
+  return `<div><label>${label}${field.required ? ' *' : ''}
+    ${isSecret ? `<span class="tag">${esc(secretTypes[field.secret_type] || '秘密')}</span><span class="tag ${risk[1]}">${esc(risk[0])}</span>` : ''}</label>
+    <input ${isSecret ? 'data-secret' : 'data-value'}="${field.key}" data-label="${label}" type="${type}" value="${esc(value)}"
+      placeholder="${placeholder}" ${field.required && !(isSecret && configured) ? 'required' : ''}
+      ${field.pattern ? `pattern="${esc(field.pattern)}"` : ''} ${limits}>
+    ${generate}
+    ${isSecret ? `<button class="secondary reveal" data-target="${field.key}" style="margin-top:7px">显示</button>` : ''}
+    <div class="muted">${esc(field.help || '')}</div>
+    ${field.kind === 'port' ? `<div class="muted" data-port-feedback="${esc(field.key)}"></div>` : ''}</div>`;
+}
 
 function bindPortPreview() {
   const button = $('#check-ports');

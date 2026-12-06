@@ -286,6 +286,18 @@ class InitializationTest(unittest.TestCase):
             mocked.assert_called_once()
             self.assertFalse(planned["ok"])
 
+    def test_plan_rejects_nonexistent_host_file(self):
+        self.component("service", fields=[
+            {"key": "HOST_FILE", "label": "宿主文件", "kind": "path", "required": True,
+             "file_must_exist": True},
+        ])
+        host_file = self.root / "host-key"
+        with self.assertRaisesRegex(planner.PlanError, "宿主文件"):
+            planner.build("custom", ["service"], {"HOST_FILE": str(host_file)}, 1)
+        host_file.touch()
+        plan = planner.build("custom", ["service"], {"HOST_FILE": str(host_file)}, 1)
+        self.assertEqual(str(host_file), plan["values"]["HOST_FILE"])
+
     def test_docker_permission_blocks_only_container_deployment(self):
         tools = [{"name": "native", "driver": "external"}, {"name": "container", "driver": "docker"}]
         draft = {"profile": "custom", "selections": ["native"], "values": {}}

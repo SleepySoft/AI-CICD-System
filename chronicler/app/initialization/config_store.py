@@ -130,6 +130,17 @@ def _parse(path: Path) -> tuple[list[str], dict[str, int]]:
     return lines, indexes
 
 
+def saved_component_values(components: dict) -> dict[str, str]:
+    fields = [field for entry in components.values() for field in entry["component"].get("fields", [])]
+    secret_keys = GLOBAL_SECRET_KEYS | {"CHRONICLER_OIDC_SECRET"} | {
+        field["key"] for field in fields if field.get("kind") == "secret"
+    }
+    keys = {field["key"] for field in fields} - secret_keys
+    lines, indexes = _parse(PROFILE.install_root / ".env")
+    values = {key: lines[indexes[key]].partition("=")[2].strip() for key in keys & indexes.keys()}
+    return {key: value for key, value in values.items() if value and not value.startswith("VAULT:")}
+
+
 def load_environment(components: dict):
     """把已持久化的白名单配置载入当前进程，供重试和中断续接使用。
     糊化引用（VAULT:scope/KEY，ADR-0045）在此从秘密库解密为真实值。"""

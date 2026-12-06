@@ -89,6 +89,7 @@ async def draft(user=Depends(security.require_setup_session)):
     except ValueError:
         result["lan_origin"] = ""
     entries = catalog.load()
+    result["component_values"] = config_store.saved_component_values(entries)
     result["port_values"] = preflight_checks.saved_port_values(entries)
     result["secrets"] = config_store.configured_presence(entries)
     return result

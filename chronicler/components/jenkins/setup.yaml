@@ -15,6 +15,23 @@ fields:
     generate_length: 20
     rotation_risk: coordinated
     help: 登录 Jenkins 管理界面的账号密码；轮换后使用旧密码的 API 或自动化调用需要同步更新。
+  - key: HOST240_SSH_PASSWORD
+    label: 构建节点 SSH 密码
+    kind: secret
+    secret_type: password
+    secret_input: manual
+    allow_generate: false
+    required: true
+    generate: password
+    generate_length: 20
+    rotation_risk: coordinated
+    help: Jenkins 登录构建节点时使用。请填写该节点现有的 SSH 密码；修改时需与节点上的密码同步。
+  - key: SSH_KEY_PATH
+    label: Git SSH 私钥路径
+    kind: path
+    required: true
+    file_must_exist: true
+    help: 用于 Jenkins 克隆 SSH 私仓。填写宿主机上已有私钥文件的绝对路径。
   - key: JENKINS_HTTP_PORT
     label: Jenkins 宿主 Web 端口
     kind: port
