@@ -112,12 +112,15 @@ def consume_admin() -> tuple[str, str]:
     return _secrets.get("INIT_ADMIN_USERNAME", "admin"), _secrets.get("INIT_ADMIN_PASSWORD", "")
 
 
-def allowed_keys(components: dict) -> set[str]:
-    keys = set(GLOBAL_KEYS)
-    for entry in components.values():
-        for field in entry.get("component", {}).get("fields", []):
-            keys.add(field["key"])
-    return keys
+def component_keys(components: dict, *, secrets: bool | None = None) -> set[str]:
+    return {field["key"] for entry in components.values()
+            for field in entry["component"].get("fields", [])
+            if secrets is None or (field.get("kind") == "secret") == secrets}
+
+
+def allowed_keys(components: dict, *, include_globals: bool = True) -> set[str]:
+    keys = component_keys(components)
+    return keys | GLOBAL_KEYS if include_globals else keys - GLOBAL_KEYS
 
 
 def _parse(path: Path) -> tuple[list[str], dict[str, int]]:
@@ -141,14 +144,14 @@ def saved_component_values(components: dict) -> dict[str, str]:
     return {key: value for key, value in values.items() if value and not value.startswith("VAULT:")}
 
 
-def load_environment(components: dict):
+def load_environment(components: dict, *, include_globals: bool = True):
     """把已持久化的白名单配置载入当前进程，供重试和中断续接使用。
     糊化引用（VAULT:scope/KEY，ADR-0045）在此从秘密库解密为真实值。"""
     target = PROFILE.install_root / ".env"
     if not target.is_file():
         record("config.environment_load", ".env", result="skipped", reason="file-missing")
         return
-    allowed = allowed_keys(components)
+    allowed = allowed_keys(components, include_globals=include_globals)
     for line in target.read_text(encoding="utf-8").splitlines():
         clean = line.strip()
         if clean and not clean.startswith("#") and "=" in clean:
@@ -176,17 +179,21 @@ def _resolve_ref(value: str) -> str:
 
 
 @operation("config.persist")
-def persist(values: dict, components: dict) -> Path:
+def persist(values: dict, components: dict, *, include_globals: bool = True, only_updates: bool = False) -> Path:
     """合并 .env.example/.env，保留未知键和注释，同目录原子替换。"""
     target = PROFILE.install_root / ".env"
     source = target if target.is_file() else PROFILE.install_root / ".env.example"
     lines, indexes = _parse(source)
     previous_values = {key: lines[index].partition("=")[2].strip() for key, index in indexes.items()}
-    updates = {k: str(v) for k, v in values.items() if k in allowed_keys(components) and v is not None}
+    allowed = allowed_keys(components, include_globals=include_globals)
+    updates = {k: str(v) for k, v in values.items() if k in allowed and v is not None}
     if "DATA_ROOT" in updates:
         updates["DATA_ROOT"] = normalize_data_root(updates["DATA_ROOT"])
     updates.update({k: v for k, v in _secrets.items()
-                    if k in allowed_keys(components) and not k.startswith("INIT_ADMIN_")})
+                    if k in allowed and not k.startswith("INIT_ADMIN_")})
+    if only_updates and not updates and target.is_file():
+        load_environment(components, include_globals=include_globals)
+        return target
     invalid = [key for key, value in updates.items() if any(char in value for char in ("\r", "\n", "\0"))]
     if invalid:
         raise ValueError("配置值不得包含换行或空字符：" + "、".join(sorted(invalid)))
@@ -219,10 +226,13 @@ def persist(values: dict, components: dict) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     # ADR-0045：写盘前糊化秘密字段（VAULT: 引用），真实值只在秘密库
     # 秘密先持久化成功才写引用；锁定或密钥冲突不能留下悬空引用。
-    secret_values = {line.partition("=")[0].strip(): line.partition("=")[2].strip()
-                     for line in lines if "=" in line and not line.lstrip().startswith("#")}
+    secret_values = updates if only_updates else {
+        line.partition("=")[0].strip(): line.partition("=")[2].strip()
+        for line in lines if "=" in line and not line.lstrip().startswith("#")
+    }
     vault_sync.sync_env_secrets(secret_values, components)
-    masked = vault_sync.mask_env_text("\n".join(lines).rstrip() + "\n", components)
+    masked = vault_sync.mask_env_text("\n".join(lines).rstrip() + "\n", components,
+                                     keys=set(updates) if only_updates else None)
     fd, temp_name = tempfile.mkstemp(prefix=".env.", dir=target.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -242,7 +252,7 @@ def persist(values: dict, components: dict) -> Path:
         record("config.field.update", key, source="setup-input",
                result="success" if changed[key] else "unchanged",
                secret=key in fields, previous_present=key in previous_values)
-    load_environment(components)
+    load_environment(components, include_globals=include_globals)
     return target
 
 

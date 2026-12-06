@@ -243,8 +243,8 @@ class InitializationTest(unittest.TestCase):
             self.assertNotIn("safe-pass-123", again.text)
 
     def test_configuration_changes_plan_hash(self):
-        first = planner.build("chronicler-only", [], {"HTTP_PORT": 80}, 1, {"TOKEN": "secret-value"})
-        second = planner.build("chronicler-only", [], {"HTTP_PORT": 8080}, 1, {"TOKEN": "secret-value"})
+        first = planner.build("chronicler-only", [], {"TZ": "UTC"}, 1, {"TOKEN": "secret-value"})
+        second = planner.build("chronicler-only", [], {"TZ": "Asia/Shanghai"}, 1, {"TOKEN": "secret-value"})
         self.assertNotEqual(first["plan_hash"], second["plan_hash"])
         self.assertNotIn("secret-value", json.dumps(first))
 

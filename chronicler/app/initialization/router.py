@@ -143,14 +143,15 @@ async def save_draft(body: DraftBody, user=Depends(security.require_setup_sessio
                             config_store.configured_presence(entries))
 
 
-def _required_secrets(selected: set, entries: dict, create_admin: bool) -> dict:
+def _required_secrets(selected: set, entries: dict, create_admin: bool, *, include_globals: bool) -> dict:
     required = {
         field["key"]: field
         for name in sorted(selected) for field in entries[name]["component"].get("fields", [])
         if field.get("required") and field.get("kind") == "secret"
     }
-    required["CHRONICLER_SECRET"] = {"label": "Chronicler 会话签名密钥", "secret_input": "auto",
-                                    "generate_length": 48}
+    if include_globals:
+        required["CHRONICLER_SECRET"] = {"label": "Chronicler 会话签名密钥", "secret_input": "auto",
+                                        "generate_length": 48}
     if create_admin:
         required["INIT_ADMIN_PASSWORD"] = {"label": "本地恢复管理员密码", "secret_input": "manual"}
     return required
@@ -163,7 +164,8 @@ async def make_plan(user=Depends(security.require_setup_session)):
         entries = catalog.load()
         selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
         create_admin = user["role"] == "bootstrap"
-        required = _required_secrets(selected, entries, create_admin)
+        include_globals = planner.includes_global_settings(draft["profile"], create_admin)
+        required = _required_secrets(selected, entries, create_admin, include_globals=include_globals)
         secret_presence = config_store.configured_presence(entries)
         missing = [field.get("label") or key for key, field in required.items()
                    if not secret_presence.get(key) and field["secret_input"] == "manual"]
@@ -213,12 +215,14 @@ def _masked_password(value: str) -> str:
 async def export_secrets(response: Response, user=Depends(security.require_setup_session)):
     """一次性导出本次暂存的凭据；不反向读取 .env。"""
     draft = store.get_draft()
-    if not store.one("SELECT id FROM setup_plans WHERE draft_revision=? ORDER BY id DESC LIMIT 1",
-                     (draft["revision"],)):
+    row = store.one("SELECT id FROM setup_plans WHERE draft_revision=? ORDER BY id DESC LIMIT 1",
+                    (draft["revision"],))
+    if not row:
         raise HTTPException(status_code=409, detail="请先成功生成当前配置的执行计划，再导出凭据")
     entries = catalog.load()
     try:
-        selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
+        plan = orchestrator.executable_plan(row["id"])
+        selected = [item["name"] for item in plan["components"]]
         descriptors = [
             {"component": "Chronicler", "label": "本地恢复管理员用户名",
              "key": "INIT_ADMIN_USERNAME", "kind": "account"},
@@ -227,7 +231,11 @@ async def export_secrets(response: Response, user=Depends(security.require_setup
             {"component": "Chronicler", "label": "会话签名密钥",
              "key": "CHRONICLER_SECRET", "kind": "secret", "secret_type": "session-key"},
         ]
-        secret_keys = {"INIT_ADMIN_USERNAME", "INIT_ADMIN_PASSWORD", "CHRONICLER_SECRET"}
+        if user["role"] != "bootstrap":
+            descriptors = [item for item in descriptors if item["key"] == "CHRONICLER_SECRET"]
+        if not plan["include_globals"]:
+            descriptors = []
+        secret_keys = {item["key"] for item in descriptors}
         for name in sorted(selected):
             for field in entries[name]["component"].get("fields", []):
                 if field.get("kind") == "secret":
@@ -245,7 +253,7 @@ async def export_secrets(response: Response, user=Depends(security.require_setup
 
     exported = []
     for item in descriptors:
-        value = revealed.get(item["key"], draft["values"].get(item["key"]))
+        value = revealed.get(item["key"], plan["values"].get(item["key"]))
         if value in (None, ""):
             continue
         exported.append({**item, "display_value": _masked_password(str(value))
@@ -262,20 +270,22 @@ async def export_secrets(response: Response, user=Depends(security.require_setup
 async def execute_plan(plan_id: int, user=Depends(security.require_setup_session)):
     try:
         draft = store.get_draft()
-        selected, _ = planner._selected(draft["profile"], draft["selections"], catalog.load())
-        check = preflight_checks.run(draft, require_docker=preflight_checks.requires_docker(selected),
+        plan = orchestrator.executable_plan(plan_id)
+        if plan["draft_revision"] != draft["revision"]:
+            raise ValueError("配置已变化，请重新生成并确认计划")
+        entries = catalog.load()
+        selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
+        check = preflight_checks.run({**draft, "values": plan["values"]},
+                                     require_docker=preflight_checks.requires_docker(selected),
                                      check_ports=True)
         blocked = [item for item in check["checks"] if item["status"] == "block"]
         if blocked:
             raise ValueError("执行前环境复核失败：" + "；".join(item["message"] for item in blocked))
-        plan = orchestrator.get_plan(plan_id)
-        if plan and plan["draft_revision"] == draft["revision"]:
-            entries = catalog.load()
-            selected, _ = planner._selected(draft["profile"], draft["selections"], entries)
-            required = _required_secrets(selected, entries, user["role"] == "bootstrap")
-            presence = config_store.configured_presence(entries)
-            if set(required) - presence.keys():
-                raise ValueError("部分凭据已失效，请返回配置并重新生成计划")
+        required = _required_secrets(selected, entries, user["role"] == "bootstrap",
+                                     include_globals=plan["include_globals"])
+        presence = config_store.configured_presence(entries)
+        if set(required) - presence.keys():
+            raise ValueError("部分凭据已失效，请返回配置并重新生成计划")
         return {"run_id": orchestrator.create_run(plan_id, actor=user["username"])}
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))

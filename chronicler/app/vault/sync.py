@@ -149,7 +149,7 @@ def mask_ref(scope: str, key: str) -> str:
     return f"{VAULT_PREFIX}{scope}/{key}"
 
 
-def mask_env_text(text: str, components: dict) -> str:
+def mask_env_text(text: str, components: dict, *, keys: set[str] | None = None) -> str:
     """把 .env 文本中秘密字段的值替换为 VAULT: 占位引用（非秘密原样保留）。
 
     change_me 占位值与 read_env_secrets 一致跳过：它们不是秘密、不会导入秘密库，
@@ -161,7 +161,7 @@ def mask_env_text(text: str, components: dict) -> str:
         if clean and not clean.startswith("#") and "=" in clean:
             key, _, value = clean.partition("=")
             key = key.strip()
-            if (key in fmap and value.strip()
+            if (key in fmap and (keys is None or key in keys) and value.strip()
                     and not value.strip().startswith(VAULT_PREFIX)
                     and "change_me" not in value.lower()):
                 indent = line[:len(line) - len(line.lstrip())]

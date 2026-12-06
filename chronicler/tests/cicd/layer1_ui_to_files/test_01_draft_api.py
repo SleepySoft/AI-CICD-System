@@ -97,6 +97,63 @@ def test_admin_can_plan_component_reconfiguration_without_bootstrap_password(
     assert "admin" not in {step["phase"] for step in plan["actions"]}
 
 
+def test_component_plan_keeps_unrelated_config_and_vault_entries(
+        plain_client, sandbox, docker_ok, monkeypatch):
+    from chronicler.app import auth
+    from chronicler.app.initialization import catalog, orchestrator
+    from chronicler.app.vault import store as vault
+
+    def fields(prefix):
+        return [
+            {"key": f"{prefix}_SETTING", "kind": "text"},
+            {"key": f"{prefix}_PASSWORD", "kind": "secret", "secret_type": "password",
+             "generate": "password", "generate_length": 20, "rotation_risk": "low",
+             "help": "测试密码"},
+        ]
+
+    sandbox.component("target", depends=["dependency"], fields=fields("TARGET"))
+    sandbox.component("dependency", dependency_only=True, fields=fields("DEP"))
+    sandbox.component("other", fields=fields("OTHER"))
+    entries = catalog.load()
+    config_store.set_secrets({"OTHER_PASSWORD": "original-password",
+                              "CHRONICLER_SECRET": "original-session-secret"})
+    config_store.persist({"BASE_DOMAIN": "current.example", "OTHER_SETTING": "current"}, entries)
+    config_store.clear()
+    store.execute("UPDATE installation SET bootstrap_closed_at=1 WHERE id=1")
+    monkeypatch.setattr(auth, "current_user", lambda request: {"role": "admin", "username": "operator"})
+
+    # A previous full draft stages a different component's configuration and secrets.
+    assert plain_client.put("/api/setup/draft", json={
+        "profile": "full", "values": {"OTHER_SETTING": "stale", "BASE_DOMAIN": "stale.example"},
+        "secrets": {"OTHER_PASSWORD": "staged-other-password", "CHRONICLER_SECRET": "staged-session-key"},
+    }).status_code == 200
+    assert plain_client.put("/api/setup/draft", json={
+        "profile": "custom", "selections": ["target"],
+        "values": {"TARGET_SETTING": "new", "DEP_SETTING": "new-dependency",
+                   "OTHER_SETTING": "stale", "BASE_DOMAIN": "stale.example"},
+        "secrets": {"TARGET_PASSWORD": "target-password", "DEP_PASSWORD": "dependency-password"},
+    }).status_code == 200
+    response = plain_client.post("/api/setup/plan")
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    assert not plan["include_globals"]
+    assert plan["values"] == {"TARGET_SETTING": "new", "DEP_SETTING": "new-dependency"}
+
+    orchestrator._run_action(1, plan, "", "persist")
+    values = sandbox.env_kv()
+    assert values["BASE_DOMAIN"] == "current.example"
+    assert values["OTHER_SETTING"] == "current"
+    assert values["TARGET_SETTING"] == "new"
+    assert values["DEP_SETTING"] == "new-dependency"
+    for scope, key, value in [
+        ("other", "OTHER_PASSWORD", b"original-password"),
+        ("infra", "CHRONICLER_SECRET", b"original-session-secret"),
+        ("target", "TARGET_PASSWORD", b"target-password"),
+        ("dependency", "DEP_PASSWORD", b"dependency-password"),
+    ]:
+        assert vault.decrypt_value(vault.find(scope, key)) == value
+
+
 def test_bootstrap_code_is_single_use(plain_client, sandbox):
     from chronicler.app.initialization import security
 

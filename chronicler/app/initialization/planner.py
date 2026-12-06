@@ -7,6 +7,8 @@ from pathlib import Path
 
 from . import catalog, config_store
 
+PLAN_SCHEMA_VERSION = 2
+
 
 class PlanError(ValueError):
     pass
@@ -56,12 +58,29 @@ def _toposort(selected: set, entries: dict) -> list[str]:
     return order
 
 
+def includes_global_settings(profile: str, create_admin: bool) -> bool:
+    return create_admin or profile != "custom"
+
+
 def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
           secret_presence: dict | None = None, *, create_admin: bool = True) -> dict:
-    values = dict(values)
-    values["DATA_ROOT"] = config_store.normalize_data_root(values.get("DATA_ROOT", ""))
     entries = catalog.load()
     selected, reasons = _selected(profile, explicit, entries)
+    components = {name: entries[name] for name in selected}
+    include_globals = includes_global_settings(profile, create_admin)
+    value_keys = config_store.component_keys(components, secrets=False)
+    secret_keys = config_store.component_keys(components, secrets=True)
+    if include_globals:
+        value_keys |= config_store.GLOBAL_VALUE_KEYS
+        secret_keys |= config_store.GLOBAL_SECRET_KEYS
+    else:
+        value_keys -= config_store.GLOBAL_KEYS
+        secret_keys -= config_store.GLOBAL_KEYS
+    if create_admin:
+        secret_keys |= {"INIT_ADMIN_USERNAME", "INIT_ADMIN_PASSWORD"}
+    values = {key: value for key, value in values.items() if key in value_keys}
+    if include_globals:
+        values["DATA_ROOT"] = config_store.normalize_data_root(values.get("DATA_ROOT", ""))
     current = catalog.current_platform()
     for name in selected:
         entry = entries[name]
@@ -86,7 +105,8 @@ def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
                 if not path.is_absolute() or not path.is_file():
                     raise PlanError(f"{field.get('label') or field['key']} 必须指向宿主机上现有文件的绝对路径")
     order = _toposort(selected, entries)
-    actions = [{"component": "", "phase": "persist", "label": "保存基础配置"}]
+    actions = [{"component": "", "phase": "persist",
+                "label": "保存基础配置" if include_globals else "保存所选组件及其依赖的配置"}]
     if create_admin:
         actions.append({"component": "", "phase": "admin", "label": "创建本地恢复管理员"})
     for name in order:
@@ -94,9 +114,11 @@ def build(profile: str, explicit: list[str], values: dict, draft_revision: int,
             actions.append({"component": name, "phase": phase, "label": f"{name}: {phase}"})
     actions.append({"component": "", "phase": "finalize", "label": "完成初始化"})
     configuration_hash = hashlib.sha256(json.dumps(
-        {"values": values, "secret_keys": sorted(k for k, present in (secret_presence or {}).items() if present)},
+        {"values": values, "secret_keys": sorted(k for k, present in (secret_presence or {}).items()
+                                                 if present and k in secret_keys)},
         ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    payload = {"schema_version": 1, "draft_revision": draft_revision, "profile": profile,
+    payload = {"schema_version": PLAN_SCHEMA_VERSION, "draft_revision": draft_revision, "profile": profile,
+               "include_globals": include_globals,
                "values": values,
                "components": [{"name": n, "reason": reasons[n],
                                 "depends_on": entries[n]["component"]["depends_on"]} for n in order],

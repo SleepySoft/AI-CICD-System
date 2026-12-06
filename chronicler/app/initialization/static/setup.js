@@ -58,6 +58,11 @@ function config() {
     ? `<div><label>Nginx 局域网入口</label><input value="${esc(state.lanOrigin)}" readonly>
          <div class="muted">地址和端口在 Nginx 组件中配置。</div></div>`
     : '<div><label>Nginx 局域网入口</label><div class="muted">选择 Nginx 组件后，可填写服务器 IPv4 和统一端口。</div></div>';
+  if (state.status.closed && state.draft.profile === 'custom') {
+    return `<div class="form-grid">${entrance}
+      <div><label>外置数据根目录</label><input value="${esc(values.DATA_ROOT || '')}" readonly></div>
+      </div><p class="muted">本次仅保存所选组件及计划中列出的依赖配置。全局设置可在「仅 Chronicler」方案中调整。</p>`;
+  }
   const signingKey = state.draft.secrets?.CHRONICLER_SECRET
     ? '已配置会话签名密钥，继续使用现有值。'
     : '会话签名密钥会在生成计划时自动创建。';

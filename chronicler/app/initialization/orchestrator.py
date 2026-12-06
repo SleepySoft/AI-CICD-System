@@ -15,7 +15,7 @@ from ..auditing import scope, stage, record
 from ..auth import hash_password
 from ..runtime import component_python
 from ..tools import deploy_component, get_tool
-from . import catalog, config_store, store
+from . import catalog, config_store, planner, store
 
 _workers: dict[int, threading.Thread] = {}
 
@@ -35,10 +35,21 @@ def get_plan(plan_id: int) -> dict | None:
     return {**json.loads(row["plan_json"]), "id": row["id"], "confirmed_at": row["confirmed_at"]}
 
 
-def create_run(plan_id: int, actor: str = "bootstrap") -> int:
+def executable_plan(plan_id: int) -> dict:
     plan = get_plan(plan_id)
     if not plan:
         raise ValueError("计划不存在")
+    if plan.get("schema_version") != planner.PLAN_SCHEMA_VERSION:
+        raise ValueError("旧版部署计划须重新生成并确认")
+    return plan
+
+
+def _plan_components(plan: dict, entries: dict) -> dict:
+    return {item["name"]: entries[item["name"]] for item in plan["components"]}
+
+
+def create_run(plan_id: int, actor: str = "bootstrap") -> int:
+    plan = executable_plan(plan_id)
     draft = store.get_draft()
     if plan["draft_revision"] != draft["revision"]:
         raise ValueError("配置已变化，请重新生成并确认计划")
@@ -162,7 +173,8 @@ def _ensure_admin():
 def _run_action(run_id: int, plan: dict, component: str, phase: str):
     entries = catalog.load()
     if phase == "persist":
-        config_store.persist(plan["values"], entries)
+        config_store.persist(plan["values"], _plan_components(plan, entries),
+                             include_globals=plan["include_globals"], only_updates=True)
     elif phase == "admin":
         _ensure_admin()
     elif phase == "deploy":
@@ -302,6 +314,10 @@ def retry(run_id: int) -> int:
             raise ValueError("只有失败或取消的运行可以重试")
         if conn.execute("SELECT id FROM setup_runs WHERE status='running'").fetchone():
             raise ValueError("已有初始化任务正在运行")
+        plan = executable_plan(run["plan_id"])
+        entries = catalog.load()
+        if plan["catalog_revision"] != catalog.revision(entries):
+            raise ValueError("组件声明已变化，请重新生成并确认计划")
         conn.execute("""UPDATE setup_steps SET status='pending',error_class='',error_summary='',
                      started_at=NULL,finished_at=NULL WHERE run_id=? AND status NOT IN ('success','skipped')""",
                      (run_id,))
@@ -309,8 +325,7 @@ def retry(run_id: int) -> int:
                      (run_id,))
         conn.execute("UPDATE installation SET lifecycle='configuring',active_run_id=?,updated_at=? WHERE id=1",
                      (run_id, now))
-    plan = get_plan(run["plan_id"])
-    config_store.load_environment(catalog.load())
+    config_store.load_environment(_plan_components(plan, entries), include_globals=plan["include_globals"])
     worker = threading.Thread(target=_run, args=(run_id, plan), daemon=True)
     _workers[run_id] = worker
     worker.start()
@@ -326,11 +341,19 @@ def resume_active():
     run = store.one("SELECT * FROM setup_runs WHERE id=? AND status='running'", (run_id,))
     if not run:
         return
-    plan = get_plan(run["plan_id"])
-    if not plan:
-        store.execute("UPDATE setup_runs SET status='failed',finished_at=? WHERE id=?", (time.time(), run_id))
+    try:
+        plan = executable_plan(run["plan_id"])
+        entries = catalog.load()
+        if plan["catalog_revision"] != catalog.revision(entries):
+            raise ValueError("组件声明已变化，请重新生成并确认计划")
+    except ValueError as exc:
+        now = time.time()
+        with store.transaction() as conn:
+            conn.execute("UPDATE setup_runs SET status='failed',finished_at=? WHERE id=?", (now, run_id))
+            conn.execute("UPDATE installation SET active_run_id=NULL,updated_at=? WHERE id=1", (now,))
+        _event(run_id, "error", "run.failed", str(exc))
         return
-    config_store.load_environment(catalog.load())
+    config_store.load_environment(_plan_components(plan, entries), include_globals=plan["include_globals"])
     worker = threading.Thread(target=_run, args=(run_id, plan), daemon=True)
     _workers[run_id] = worker
     worker.start()
