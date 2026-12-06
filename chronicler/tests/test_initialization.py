@@ -193,7 +193,8 @@ class InitializationTest(unittest.TestCase):
         self.component("core", profiles=["recommended"])
         store.ensure_installation()
         code = security.issue_code()
-        with TestClient(create_app("bootstrap")) as client:
+        with patch.object(preflight, "run", return_value={"ok": True, "checks": []}), \
+             TestClient(create_app("bootstrap")) as client:
             self.assertEqual(401, client.get("/api/setup/draft").status_code)
             self.assertEqual(200, client.post("/api/setup/unlock", json={"code": code}).status_code)
             saved = client.put("/api/setup/draft", json={
@@ -217,7 +218,8 @@ class InitializationTest(unittest.TestCase):
         }])
         store.ensure_installation()
         code = security.issue_code()
-        with TestClient(create_app("bootstrap")) as client:
+        with patch.object(preflight, "run", return_value={"ok": True, "checks": []}), \
+             TestClient(create_app("bootstrap")) as client:
             client.post("/api/setup/unlock", json={"code": code})
             saved = client.put("/api/setup/draft", json={
                 "stage": "plan", "profile": "custom", "selections": ["service"],
